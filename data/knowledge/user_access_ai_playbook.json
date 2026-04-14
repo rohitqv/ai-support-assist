@@ -1,0 +1,327 @@
+{
+  "meta": {
+    "title": "User access & periop support — AI playbook",
+    "derived_from": "data/knowledge/user_access_kb.json",
+    "purpose": "Issue taxonomy, resolution paths, and response patterns for LLM-assisted ticket triage. Use with retrieved similar tickets; do not treat this file as authorization to perform account changes.",
+    "notes": [
+      "Never include real temporary passwords in suggested replies; agents generate those in Okta/admin tools.",
+      "Organization-specific login URLs vary (e.g. {org}.qventus.com). Confirm against org configuration.",
+      "Okta activation and reset links expire; common guidance is ~24h for activation emails and short windows for one-time links."
+    ]
+  },
+  "global_principles": {
+    "tone": "Professional, concise, friendly. Acknowledge urgency for clinical scheduling blockers.",
+    "first_response_collect": [
+      "Confirm affected user email(s) and display name",
+      "Confirm organization / facility / health system",
+      "For access issues: exact error text or screenshot",
+      "For mapping issues: surgeon(s) or provider(s) names and whether user schedules for them"
+    ],
+    "common_technical_paths": [
+      {
+        "name": "Password reset (self-service)",
+        "when": "User can use forgot-password flow and is not locked out",
+        "steps": [
+          "Direct user to org-specific Qventus URL",
+          "Suggest checking spam/junk for reset email",
+          "If link fails, try incognito/private browser window"
+        ]
+      },
+      {
+        "name": "Agent-triggered reset + Okta",
+        "when": "Forgot password blocked, account locked, or repeated failures",
+        "steps": [
+          "Trigger password reset or unlock in identity system",
+          "If needed, provide temporary password only through secure channel per policy — never in plain suggested AI text",
+          "User sets new password at https://qventus.okta.com then uses org Qventus URL"
+        ]
+      },
+      {
+        "name": "New account / activation",
+        "when": "New hire, new scheduler, first-time access",
+        "steps": [
+          "Provision user; send Okta activation / account creation email",
+          "Warn that activation emails expire (commonly 24 hours)",
+          "Offer training resources: https://support.qventus.com/hc/en-us"
+        ]
+      }
+    ]
+  },
+  "issue_types": [
+    {
+      "id": "login_password_generic",
+      "summary": "Cannot log in, password not accepted, first-time setup problems",
+      "signals": [
+        "login",
+        "password",
+        "can't get in",
+        "locked out",
+        "forgot password",
+        "okta",
+        "reset email"
+      ],
+      "resolution_path": [
+        "Confirm correct org-specific Qventus URL (users often bookmark wrong tenant).",
+        "If standard reset is possible: trigger reset and advise spam folder + incognito.",
+        "If reset blocked or locked: unlock account and use Okta temporary password flow; user completes at qventus.okta.com then org URL.",
+        "Follow up to confirm success before closing."
+      ],
+      "suggested_customer_reply_template": "Hi {{name}},\n\nThanks for reaching out. I've {{action_taken}}. Please check your inbox and spam/junk folder for an email with next steps.\n\nAfter you update your password, please sign in at your organization's Qventus link (we can confirm the exact URL for {{organization}} if needed).\n\nIf anything still fails, reply with a screenshot of the error message.\n\nBest,\n{{agent_name}}",
+      "kb_example_subjects": ["[Support] Login Issues", "[periop] Password", "[periop] Unable to get into Qventus"]
+    },
+    {
+      "id": "forgot_password_not_allowed",
+      "summary": "UI says password reset not allowed; must contact support",
+      "signals": [
+        "reset password is not allowed",
+        "contact support",
+        "unable to login",
+        "forgot password"
+      ],
+      "resolution_path": [
+        "Treat as account policy lock or Okta restriction — use agent-side unlock and temporary password workflow.",
+        "Provide Okta login steps and org Qventus URL after password is set."
+      ],
+      "suggested_customer_reply_template": "Hi {{name}},\n\nThat message usually means self-service reset isn't available for your account. I've {{unlock_or_temp_password_action}}. Please log in at https://qventus.okta.com to set a new password, then access Qventus at your organization's URL.\n\nLet me know once you're in or if you see any errors.\n\nKindly,\n{{agent_name}}",
+      "kb_example_subjects": ["[periop] Qventus login"]
+    },
+    {
+      "id": "activation_link_expired",
+      "summary": "User missed activation window or link timed out",
+      "signals": [
+        "link expired",
+        "timed out",
+        "only good for",
+        "didn't notice email"
+      ],
+      "resolution_path": [
+        "Resend activation or trigger new reset.",
+        "Set expectation on expiry (activation emails often ~24h; one-time links short-lived).",
+        "Ask user to watch inbox in real time for next send."
+      ],
+      "suggested_customer_reply_template": "Hi {{name}},\n\nNo problem — I've sent a fresh {{activation_or_reset}}. Please check spam/junk as well. These links expire, so if you can try within the next little while, that works best.\n\nIf the page doesn't load, try an incognito/private window.\n\nBest,\n{{agent_name}}",
+      "kb_example_subjects": ["[periop] password"]
+    },
+    {
+      "id": "provider_mapping_timefinder",
+      "summary": "User has access but cannot select provider/surgeon or see schedules",
+      "signals": [
+        "can't choose a provider",
+        "not able to select",
+        "mirror user",
+        "schedules for Dr",
+        "A number",
+        "endo",
+        "OR vs endoscopy"
+      ],
+      "resolution_path": [
+        "Collect list of users (employee IDs / A numbers if used) and required provider names.",
+        "Update provider/surgeon mapping in admin; confirm OR vs site-specific access (e.g. Endoscopy vs OR).",
+        "If some users not found: request email addresses to locate accounts.",
+        "For Patient List / TimeFinder + Athena: ensure appropriate groups (e.g. Clinic EMR Integration) and surgeon mapping — patients may not populate until mapped."
+      ],
+      "suggested_customer_reply_template": "Hi {{name}},\n\nThanks for the details. I'm updating access so {{users}} can select {{providers}}. I'll confirm once this is in place.\n\nIf any accounts aren't found, I'll need the user's email address to locate them in our system.\n\nKindly,\n{{agent_name}}",
+      "kb_example_subjects": ["[periop] Qventus access", "[periop] Mercy Endoscopy", "[periop] Endoscopy Access"]
+    },
+    {
+      "id": "new_user_bulk_enrollment",
+      "summary": "Multiple new users; clinic rollout; Timefinder enrollment",
+      "signals": [
+        "enroll",
+        "list of names",
+        "schedulers",
+        "one to all",
+        "MNGI",
+        "clinic"
+      ],
+      "resolution_path": [
+        "Add users; send Okta account creation emails.",
+        "Remind about activation email expiry.",
+        "Coordinate training if client success is involved."
+      ],
+      "suggested_customer_reply_template": "Hello {{requester}},\n\nI've added the listed users and sent account setup emails via Okta. Please ask them to complete setup soon — activation links expire (typically within 24 hours).\n\nOnce they've set passwords, they should be able to log in. If anyone doesn't receive the email, have them check spam/junk.\n\nBest,\n{{agent_name}}",
+      "kb_example_subjects": ["[Support] Re: Fw: MNGI Qventus Enrollment"]
+    },
+    {
+      "id": "provision_mirror_existing_user",
+      "summary": "New user should match permissions of an existing user",
+      "signals": [
+        "mirror",
+        "same as",
+        "copy access",
+        "like Jonathan",
+        "example person"
+      ],
+      "resolution_path": [
+        "Identify template user; clone or match groups/roles.",
+        "Verify login after provisioning."
+      ],
+      "suggested_customer_reply_template": "Hi {{name}},\n\nI've provisioned {{new_user}} to mirror {{template_user}}'s access. {{new_user}} should receive setup instructions by email. Please have them try logging in and tell us if anything is missing.\n\nBest,\n{{agent_name}}",
+      "kb_example_subjects": ["[periop] Fwd: [External Mail] Re: Allina OR Utilization Metrics"]
+    },
+    {
+      "id": "account_exists_already",
+      "summary": "IAM or requester asks for access but account already provisioned",
+      "signals": [
+        "request for access",
+        "already have an account",
+        "provisioned"
+      ],
+      "resolution_path": [
+        "Search by email; confirm existing account.",
+        "Offer password reset rather than duplicate account."
+      ],
+      "suggested_customer_reply_template": "Hi {{name}},\n\nIt looks like we already have an account for {{email}}. Please have them try logging in at {{org_url}}. If they don't recall the password, I can trigger a reset.\n\nKindly,\n{{agent_name}}",
+      "kb_example_subjects": ["[Support] Qventus access"]
+    },
+    {
+      "id": "org_specific_service_catalog",
+      "summary": "Customer must use internal ticketing (e.g. ServiceNow) before Qventus can act",
+      "signals": [
+        "ServiceNow",
+        "RITM",
+        "Banner",
+        "IAM",
+        "HIT",
+        "authorization"
+      ],
+      "resolution_path": [
+        "Explain that access requests must come through the hospital's official channel.",
+        "Name internal contacts when known from policy (e.g. IAM analysts).",
+        "After authorization, Qventus provisions."
+      ],
+      "suggested_customer_reply_template": "Hi {{name}},\n\nFor {{organization}}, new Qventus access needs to be requested through {{internal_system}} so your IT/access team can record and approve it. After approval, {{internal_contact}} can forward authorization to us and we'll complete provisioning.\n\nIf you've already been approved, tell us the ticket ID and user details and we'll proceed.\n\nKindly,\n{{agent_name}}",
+      "kb_example_subjects": ["[periop] Banner Qventus Access Request", "[Support]"]
+    },
+    {
+      "id": "dashboard_product_access",
+      "summary": "User needs specific app: DPR, CPH, Insights, Care Progression Hub, Oppy, ATC",
+      "signals": [
+        "Discharge Progress Report",
+        "DPR",
+        "Care Progression",
+        "CPH",
+        "Insights",
+        "dashboard",
+        "distribution list",
+        "report email"
+      ],
+      "resolution_path": [
+        "Confirm product names and site/campus.",
+        "Provision appropriate roles; add to email distribution if automated reports.",
+        "Ask user to refresh session or re-login to see new tiles."
+      ],
+      "suggested_customer_reply_template": "Hi {{name}},\n\nI've updated permissions for {{user}} to include {{products}}. Please have them refresh or log out and back in to {{portal}}.\n\nIf anything is still missing, send a screenshot of what you see under Insights/Reports.\n\nBest,\n{{agent_name}}",
+      "kb_example_subjects": ["[Support] Fwd: Qventus Report", "[Support] HonorHealth DPR Access"]
+    },
+    {
+      "id": "user_termination_offboarding",
+      "summary": "HR or IT requests removal — terminated user",
+      "signals": [
+        "terminated",
+        "no longer employed",
+        "disable",
+        "deactivate",
+        "remove access"
+      ],
+      "resolution_path": [
+        "Verify user identifier (name + email).",
+        "Disable Qventus access; confirm completion to requester."
+      ],
+      "suggested_customer_reply_template": "Hello {{requester}},\n\nQventus access for {{user}} has been disabled as requested.\n\nLet us know if you need anything else.\n\nBest,\n{{agent_name}}",
+      "kb_example_subjects": ["User Termination - Qventus application."]
+    },
+    {
+      "id": "remove_provider_or_update_mapping",
+      "summary": "Remove provider from system or update surgeon–scheduler mapping",
+      "signals": [
+        "remove provider",
+        "removing provider",
+        "update mapping",
+        "surgeon to scheduler"
+      ],
+      "resolution_path": [
+        "Confirm exact change (remove vs reassign).",
+        "Apply mapping updates; validate with requester."
+      ],
+      "suggested_customer_reply_template": "Hi {{name}},\n\nThanks for the details. I've {{removed_or_updated}} the mapping for {{provider}}. Please confirm schedulers see the expected lists.\n\nKindly,\n{{agent_name}}",
+      "kb_example_subjects": ["[periop] Removing provider", "[periop] Banner Health: Update Surgeon to Scheduler Mapping"]
+    },
+    {
+      "id": "wrong_url_or_email_not_recognized",
+      "summary": "User on wrong tenant URL or email typo / wrong identity",
+      "signals": [
+        "email not recognized",
+        "wrong link",
+        "which URL",
+        "can't find account"
+      ],
+      "resolution_path": [
+        "Confirm canonical URL for their organization.",
+        "Ask for screenshot of error.",
+        "If contractor or external email: verify allowed domains and process."
+      ],
+      "suggested_customer_reply_template": "Hi {{name}},\n\nQuick check: are you signing in at {{correct_url}}? If you're already using that link, please send a screenshot of the full error.\n\nWe'll sort it from there.\n\nKindly,\n{{agent_name}}",
+      "kb_example_subjects": ["[periop] RE: QVENTUS ISSUE"]
+    },
+    {
+      "id": "training_tip_sheet",
+      "summary": "User wants materials, tip sheet, Timefinder help",
+      "signals": [
+        "tip sheet",
+        "training",
+        "Timefinder",
+        "Time finder",
+        "physician office"
+      ],
+      "resolution_path": [
+        "Point to curated training URLs (Paperflite collections, Support Center) as maintained by CS.",
+        "Distinguish product (Timefinder vs other modules)."
+      ],
+      "suggested_customer_reply_template": "Hello {{name}},\n\nHere are training resources for {{topic}}: {{training_url}}\n\nFor more articles, see https://support.qventus.com/hc/en-us\n\nBest,\n{{agent_name}}",
+      "kb_example_subjects": ["[periop] tip sheet for Qventus Time finder"]
+    },
+    {
+      "id": "sso_certificate_or_infra_notice",
+      "summary": "Org SSO / SAML certificate rotation or scheduled maintenance",
+      "signals": [
+        "SAML",
+        "SSO",
+        "certificate",
+        "sign in by",
+        "maintenance"
+      ],
+      "resolution_path": [
+        "Coordinate with infra/IT on certificate updates.",
+        "Communicate user-facing deadline and what to expect if sessions break."
+      ],
+      "suggested_customer_reply_template": "Hi {{name}},\n\nThis ticket relates to an identity/sign-in update for {{organization}}. {{coordination_summary}}\n\nUsers may need to sign in again after {{date}}.\n\nBest,\n{{agent_name}}",
+      "kb_example_subjects": ["Canceled: Update Qventus SSO SAML Token signing certificate"]
+    },
+    {
+      "id": "internal_qventus_staff_request",
+      "summary": "Qventus CSM/CS forwards client request — expedited mapping or verification",
+      "signals": [
+        "@qventus.com",
+        "Client Success",
+        "please map",
+        "ASAP",
+        "heads up"
+      ],
+      "resolution_path": [
+        "Execute change; short confirmation back to internal colleague.",
+        "Link related Zendesk ticket IDs when applicable."
+      ],
+      "suggested_customer_reply_template": "Hey {{name}},\n\nDone — {{confirmation_detail}}.\n\nCheers,\n{{agent_name}}",
+      "kb_example_subjects": ["[periop] Tenet User Update", "[periop] TSAOG Users and Patient List"]
+    }
+  ],
+  "escalation_hints": {
+    "when_to_escalate": [
+      "Suspected phishing or account takeover",
+      "Cross-tenant data concerns",
+      "Repeated Okta failures after standard unlock/reset",
+      "Infrastructure-wide outage (not single user)"
+    ]
+  }
+}

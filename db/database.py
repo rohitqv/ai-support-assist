@@ -79,6 +79,14 @@ def get_ticket_by_id(conn, ticket_id):
     return dict(row) if row else None
 
 
+def get_ticket_by_zendesk_id(conn, zendesk_id):
+    row = conn.execute(
+        "SELECT * FROM tickets WHERE zendesk_id = ?",
+        (str(zendesk_id),),
+    ).fetchone()
+    return dict(row) if row else None
+
+
 def get_ai_response(conn, ticket_id):
     row = conn.execute(
         "SELECT * FROM ai_responses WHERE ticket_id = ? ORDER BY created_at DESC LIMIT 1",
@@ -93,6 +101,13 @@ def save_ai_response(conn, ticket_id, drafted_response, suggested_steps):
         (ticket_id, drafted_response, suggested_steps),
     )
     conn.commit()
+
+
+def clear_ai_responses(conn):
+    """Remove all cached LLM drafts so the next view regenerates with current prompts/playbook."""
+    cur = conn.execute("DELETE FROM ai_responses")
+    conn.commit()
+    return cur.rowcount
 
 
 def get_last_fetch_time(conn):

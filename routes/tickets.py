@@ -2,8 +2,10 @@ import json
 from flask import Blueprint, jsonify, request
 from db.database import (
     get_db, close_db, upsert_ticket, update_ticket_classification,
-    get_tickets, get_ticket_by_id, get_ai_response, save_ai_response,
+    get_tickets, get_ticket_by_id, get_ticket_by_zendesk_id, get_ai_response,
+    save_ai_response,
     get_last_fetch_time, log_fetch, get_ticket_counts, get_unclassified_tickets,
+    clear_ai_responses,
 )
 from services.zendesk import ZendeskClient
 from services.classifier import TicketClassifier
@@ -28,6 +30,8 @@ def _get_responder():
     return ResponseDrafter(
         Config.AZURE_ENDPOINT, Config.AZURE_API_KEY,
         Config.AZURE_API_VERSION, Config.AZURE_MODEL_NAME,
+        knowledge_base_path=Config.USER_ACCESS_KB_PATH,
+        playbook_path=Config.USER_ACCESS_PLAYBOOK_PATH,
     )
 
 
@@ -47,6 +51,60 @@ def _match_client(organization, clients):
         if client["name"].lower() in org_lower or key in org_lower:
             return client
     return None
+
+
+def _ensure_ticket_from_zendesk(conn, zendesk_id_str):
+    """Return local ticket row; fetch from Zendesk API and upsert if missing."""
+    ticket = get_ticket_by_zendesk_id(conn, zendesk_id_str)
+    if ticket:
+        return ticket
+    zd = _get_zendesk_client()
+    full = zd.get_ticket_with_comments(zendesk_id_str)
+    upsert_ticket(conn, full)
+    return get_ticket_by_zendesk_id(conn, zendesk_id_str)
+
+
+def _ticket_with_ai_response(conn, ticket):
+    """Enrich ticket row with managed_by, ehr, and ai_response (generate if needed)."""
+    ticket_id = ticket["id"]
+    clients = _load_clients()
+    client = _match_client(ticket.get("organization"), clients)
+    ticket["managed_by"] = client["managed_by"] if client else "unknown"
+    ticket["ehr"] = client["ehr"] if client else "unknown"
+
+    ai_resp = get_ai_response(conn, ticket_id)
+    if ai_resp:
+        ticket["ai_response"] = {
+            "drafted_response": ai_resp["drafted_response"],
+            "suggested_steps": json.loads(ai_resp["suggested_steps"]) if ai_resp["suggested_steps"] else [],
+            "generated_at": ai_resp["created_at"],
+        }
+        return ticket
+
+    responder = _get_responder()
+    try:
+        zd = _get_zendesk_client()
+        full_ticket = zd.get_ticket_with_comments(ticket["zendesk_id"])
+        ticket_for_llm = {**ticket, **full_ticket}
+    except Exception:
+        ticket_for_llm = ticket
+
+    result = responder.draft_response(
+        ticket_for_llm,
+        managed_by=ticket["managed_by"],
+        ehr=ticket["ehr"],
+    )
+    save_ai_response(
+        conn, ticket_id,
+        result["drafted_response"],
+        json.dumps(result["suggested_steps"]),
+    )
+    ticket["ai_response"] = {
+        "drafted_response": result["drafted_response"],
+        "suggested_steps": result["suggested_steps"],
+        "generated_at": None,
+    }
+    return ticket
 
 
 @tickets_bp.route("/api/tickets/fetch", methods=["POST"])
@@ -84,10 +142,15 @@ def fetch_tickets():
                 )
 
         log_fetch(conn, len(tickets), new_count, updated_count)
+        orgs_renamed = zd.backfill_stored_organization_names(conn)
         counts = get_ticket_counts(conn)
 
+        msg = f"Fetched {len(tickets)} tickets ({new_count} new, {updated_count} updated)"
+        if orgs_renamed:
+            msg += f"; updated {orgs_renamed} row(s) with organization names"
+
         return jsonify({
-            "message": f"Fetched {len(tickets)} tickets ({new_count} new, {updated_count} updated)",
+            "message": msg,
             "fetched": len(tickets),
             "new": new_count,
             "updated": updated_count,
@@ -123,50 +186,36 @@ def get_ticket(ticket_id):
         ticket = get_ticket_by_id(conn, ticket_id)
         if not ticket:
             return jsonify({"error": "Ticket not found"}), 404
-
-        # Enrich with client info
-        clients = _load_clients()
-        client = _match_client(ticket.get("organization"), clients)
-        ticket["managed_by"] = client["managed_by"] if client else "unknown"
-        ticket["ehr"] = client["ehr"] if client else "unknown"
-
-        # Check for cached AI response
-        ai_resp = get_ai_response(conn, ticket_id)
-        if ai_resp:
-            ticket["ai_response"] = {
-                "drafted_response": ai_resp["drafted_response"],
-                "suggested_steps": json.loads(ai_resp["suggested_steps"]) if ai_resp["suggested_steps"] else [],
-                "generated_at": ai_resp["created_at"],
-            }
-        else:
-            # Generate on demand
-            responder = _get_responder()
-
-            # Fetch full ticket with comments from Zendesk for richer context
-            try:
-                zd = _get_zendesk_client()
-                full_ticket = zd.get_ticket_with_comments(ticket["zendesk_id"])
-                ticket_for_llm = {**ticket, **full_ticket}
-            except Exception:
-                ticket_for_llm = ticket
-
-            result = responder.draft_response(
-                ticket_for_llm,
-                managed_by=ticket["managed_by"],
-                ehr=ticket["ehr"],
-            )
-            save_ai_response(
-                conn, ticket_id,
-                result["drafted_response"],
-                json.dumps(result["suggested_steps"]),
-            )
-            ticket["ai_response"] = {
-                "drafted_response": result["drafted_response"],
-                "suggested_steps": result["suggested_steps"],
-                "generated_at": None,
-            }
-
+        ticket = _ticket_with_ai_response(conn, ticket)
         return jsonify({"ticket": ticket})
+    finally:
+        close_db(conn)
+
+
+@tickets_bp.route("/api/tickets/by-zendesk/<zendesk_id>", methods=["GET"])
+def get_ticket_by_zendesk_route(zendesk_id):
+    """Sidebar / Zendesk app: load or sync ticket by Zendesk ticket id, return same shape as GET /api/tickets/:id."""
+    conn = get_db(Config.DB_PATH)
+    try:
+        try:
+            ticket = _ensure_ticket_from_zendesk(conn, str(zendesk_id))
+        except Exception as e:
+            return jsonify({"error": "zendesk_fetch_failed", "detail": str(e)}), 502
+        if not ticket:
+            return jsonify({"error": "Ticket not found"}), 404
+        ticket = _ticket_with_ai_response(conn, ticket)
+        return jsonify({"ticket": ticket})
+    finally:
+        close_db(conn)
+
+
+@tickets_bp.route("/api/tickets/clear-ai-cache", methods=["POST"])
+def clear_ai_cache():
+    """Delete cached AI drafts so ticket detail re-fetches analysis with current playbook/prompts."""
+    conn = get_db(Config.DB_PATH)
+    try:
+        n = clear_ai_responses(conn)
+        return jsonify({"cleared": n, "message": f"Removed {n} cached AI response(s)."})
     finally:
         close_db(conn)
 

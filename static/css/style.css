@@ -113,6 +113,16 @@ body {
     display: flex;
     height: calc(100vh - 160px);
     overflow: hidden;
+    align-items: stretch;
+}
+
+.table-pane {
+    flex: 1 1 auto;
+    min-width: 280px;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
 }
 
 /* === Ticket Table === */
@@ -223,29 +233,74 @@ body {
     font-size: 15px;
 }
 
+/* Draggable divider (between table and detail panel) */
+.panel-resizer {
+    display: none;
+    flex: 0 0 8px;
+    margin-left: -1px;
+    cursor: col-resize;
+    background: linear-gradient(to right, transparent, #dfe6e9 40%, #dfe6e9 60%, transparent);
+    align-self: stretch;
+    z-index: 2;
+    touch-action: none;
+    transition: background 0.15s ease;
+}
+
+.main-content.detail-panel-open .panel-resizer {
+    display: block;
+}
+
+.panel-resizer:hover,
+.panel-resizer:focus-visible {
+    background: linear-gradient(to right, transparent, #b2bec3 35%, #b2bec3 65%, transparent);
+    outline: none;
+}
+
+.panel-resizer.is-dragging {
+    background: #0984e3;
+}
+
 /* === Side Panel === */
 .side-panel {
+    --panel-width: min(580px, 46vw);
     width: 0;
     min-width: 0;
+    max-width: min(900px, 85vw);
     overflow: hidden;
     background: #fff;
     border-left: 1px solid #dfe6e9;
-    transition: width 0.25s ease, min-width 0.25s ease;
+    box-shadow: -4px 0 24px rgba(0, 0, 0, 0.06);
+    transition: width 0.22s ease, min-width 0.22s ease, box-shadow 0.22s ease;
     display: flex;
     flex-direction: column;
 }
 
-.side-panel.open { width: 440px; min-width: 440px; }
+.side-panel.open {
+    width: var(--panel-width);
+    min-width: min(var(--panel-width), 85vw);
+}
+
+.main-content.panel-resizing .side-panel.open {
+    transition: none;
+}
+
+@media (max-width: 900px) {
+    .side-panel.open {
+        --panel-width: min(520px, 92vw);
+    }
+}
 
 .panel-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 16px 20px;
+    padding: 18px 22px;
     border-bottom: 1px solid #dfe6e9;
+    flex-shrink: 0;
+    background: linear-gradient(to bottom, #fff, #fafbfc);
 }
 
-.panel-header h2 { font-size: 15px; font-weight: 600; }
+.panel-header h2 { font-size: 17px; font-weight: 600; letter-spacing: -0.02em; }
 
 .panel-close {
     background: none;
@@ -260,9 +315,11 @@ body {
 .panel-close:hover { background: #f0f0f0; }
 
 .panel-body {
-    padding: 20px;
+    padding: 22px 24px 28px;
     overflow-y: auto;
     flex: 1;
+    min-height: 0;
+    -webkit-overflow-scrolling: touch;
 }
 
 .panel-placeholder {
@@ -271,15 +328,15 @@ body {
     padding: 40px 0;
 }
 
-.panel-section { margin-bottom: 20px; }
+.panel-section { margin-bottom: 24px; }
 
 .panel-section-title {
     font-size: 11px;
     font-weight: 600;
     text-transform: uppercase;
-    letter-spacing: 0.5px;
+    letter-spacing: 0.55px;
     color: #636e72;
-    margin-bottom: 8px;
+    margin-bottom: 10px;
 }
 
 .panel-meta {
@@ -302,41 +359,45 @@ body {
 .meta-tag.client { background: #fff3cd; color: #f39c12; }
 
 .panel-summary {
-    font-size: 14px;
+    font-size: 15px;
     color: #2d3436;
-    line-height: 1.6;
-    margin-bottom: 16px;
+    line-height: 1.65;
+    margin-bottom: 4px;
 }
 
 .ai-response-box {
     background: #f8f9fa;
     border: 1px solid #e9ecef;
-    border-radius: 8px;
-    padding: 16px;
+    border-radius: 10px;
+    padding: 18px 20px 20px;
     margin-bottom: 16px;
     position: relative;
+    min-height: 140px;
 }
 
 .ai-response-box .copy-btn {
     position: absolute;
-    top: 8px;
-    right: 8px;
-    padding: 4px 10px;
+    top: 10px;
+    right: 10px;
+    padding: 6px 12px;
     border: 1px solid #dfe6e9;
-    border-radius: 4px;
+    border-radius: 6px;
     background: #fff;
     font-size: 12px;
+    font-weight: 500;
     cursor: pointer;
     color: #636e72;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
 .ai-response-box .copy-btn:hover { background: #f0f0f0; }
 
 .ai-response-text {
-    font-size: 13px;
-    line-height: 1.7;
+    font-size: 14px;
+    line-height: 1.75;
     white-space: pre-wrap;
     color: #2d3436;
+    padding-right: 72px;
 }
 
 .steps-list {

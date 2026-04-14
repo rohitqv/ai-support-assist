@@ -51,7 +51,6 @@ class TicketClassifier:
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": user_message},
             ],
-            temperature=0.1,
             response_format={"type": "json_object"},
         )
 

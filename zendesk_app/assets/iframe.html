@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI Support Assist</title>
+  <script src="https://static.zdassets.com/zendesk_app_framework_sdk/2.0/zaf_sdk.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      font-size: 13px;
+      line-height: 1.45;
+      margin: 0;
+      padding: 10px 12px;
+      color: #1f2937;
+      background: #fff;
+    }
+    h1 {
+      font-size: 14px;
+      font-weight: 600;
+      margin: 0 0 8px 0;
+    }
+    .muted { color: #6b7280; font-size: 12px; }
+    .err {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #991b1b;
+      padding: 8px;
+      border-radius: 6px;
+      font-size: 12px;
+    }
+    .section { margin-top: 10px; }
+    .label {
+      font-weight: 600;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: #6b7280;
+      margin-bottom: 4px;
+    }
+    .box {
+      background: #f9fafb;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 10px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    ol.steps { margin: 6px 0 0 18px; padding: 0; }
+    ol.steps li { margin-bottom: 6px; }
+  </style>
+</head>
+<body>
+  <h1>AI Support Assist</h1>
+  <p class="muted" id="subtitle">Loading ticket…</p>
+  <div id="root"></div>
+
+  <script>
+    const client = ZAFClient.init();
+
+    function baseUrl(meta) {
+      const s = (meta && meta.settings && meta.settings.api_base_url) || "";
+      return String(s).replace(/\/$/, "");
+    }
+
+    function clearEl(id) {
+      const el = document.getElementById(id);
+      while (el.firstChild) el.removeChild(el.firstChild);
+      return el;
+    }
+
+    function showError(msg) {
+      clearEl("root");
+      const div = document.createElement("div");
+      div.className = "err";
+      div.textContent = msg;
+      document.getElementById("root").appendChild(div);
+      document.getElementById("subtitle").textContent = "";
+    }
+
+    function addSection(root, title, textContent) {
+      const sec = document.createElement("div");
+      sec.className = "section";
+      const lab = document.createElement("div");
+      lab.className = "label";
+      lab.textContent = title;
+      const box = document.createElement("div");
+      box.className = "box";
+      box.textContent = textContent;
+      sec.appendChild(lab);
+      sec.appendChild(box);
+      root.appendChild(sec);
+    }
+
+    function renderTicket(data) {
+      const t = data.ticket || {};
+      const ai = t.ai_response || {};
+      const steps = ai.suggested_steps || [];
+      const sub = document.getElementById("subtitle");
+      sub.textContent =
+        "Ticket #" + String(t.zendesk_id || "") +
+        (t.organization ? " · " + String(t.organization) : "");
+
+      const root = clearEl("root");
+
+      if (t.issue_type || t.tier != null) {
+        const line =
+          String(t.issue_type || "") +
+          (t.tier != null ? " · Tier " + String(t.tier) : "");
+        addSection(root, "Classification", line.trim() || "—");
+      }
+
+      addSection(root, "Suggested reply", ai.drafted_response || "(none)");
+
+      const sec = document.createElement("div");
+      sec.className = "section";
+      const lab = document.createElement("div");
+      lab.className = "label";
+      lab.textContent = "Suggested steps (agent)";
+      sec.appendChild(lab);
+      if (steps.length) {
+        const ol = document.createElement("ol");
+        ol.className = "steps";
+        steps.forEach(function (s) {
+          const li = document.createElement("li");
+          li.textContent = String(s);
+          ol.appendChild(li);
+        });
+        sec.appendChild(ol);
+      } else {
+        const m = document.createElement("div");
+        m.className = "muted";
+        m.textContent = "No steps returned.";
+        sec.appendChild(m);
+      }
+      root.appendChild(sec);
+    }
+
+    client.on("app.registered", function () {
+      client.invoke("resize", { width: "100%", height: "420px" });
+    });
+
+    Promise.all([client.get("ticket.id"), client.metadata()])
+      .then(function (results) {
+        const ticketId = results[0]["ticket.id"];
+        const meta = results[1];
+        const api = baseUrl(meta);
+        if (!api) {
+          showError(
+            "Set the app parameter api_base_url in Admin → Apps → AI Support Assist (your Assist API base URL, no trailing slash)."
+          );
+          return;
+        }
+        const url = api + "/api/tickets/by-zendesk/" + encodeURIComponent(ticketId);
+        return fetch(url, { method: "GET", credentials: "omit" })
+          .then(function (res) {
+            return res.json().then(function (body) {
+              if (!res.ok) {
+                const detail = body.detail ? " " + body.detail : "";
+                throw new Error((body.error || res.statusText) + detail);
+              }
+              return body;
+            });
+          })
+          .then(renderTicket)
+          .catch(function (e) {
+            showError("Could not load analysis: " + (e && e.message ? e.message : String(e)));
+          });
+      })
+      .catch(function (e) {
+        showError("Zendesk client error: " + (e && e.message ? e.message : String(e)));
+      });
+  </script>
+</body>
+</html>

@@ -35,24 +35,28 @@
         <input type="text" id="search-input" class="search-box" placeholder="Search tickets...">
     </div>
 
-    <div class="main-content">
-        <table class="ticket-table" id="ticket-table">
-            <thead>
-                <tr>
-                    <th data-sort="zendesk_id">ID</th>
-                    <th data-sort="organization">Organization</th>
-                    <th data-sort="subject">Subject</th>
-                    <th data-sort="tier">Tier</th>
-                    <th data-sort="issue_type">Type</th>
-                    <th data-sort="status">Status</th>
-                </tr>
-            </thead>
-            <tbody id="ticket-body">
-                <tr class="empty-row">
-                    <td colspan="6">Click "Fetch Tickets" to load tickets from Zendesk</td>
-                </tr>
-            </tbody>
-        </table>
+    <div class="main-content" id="main-content">
+        <div class="table-pane">
+            <table class="ticket-table" id="ticket-table">
+                <thead>
+                    <tr>
+                        <th data-sort="zendesk_id">ID</th>
+                        <th data-sort="organization">Organization</th>
+                        <th data-sort="subject">Subject</th>
+                        <th data-sort="tier">Tier</th>
+                        <th data-sort="issue_type">Type</th>
+                        <th data-sort="status">Status</th>
+                    </tr>
+                </thead>
+                <tbody id="ticket-body">
+                    <tr class="empty-row">
+                        <td colspan="6">Click "Fetch Tickets" to load tickets from Zendesk</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="panel-resizer" id="panel-resizer" role="separator" aria-orientation="vertical" aria-label="Resize detail panel" tabindex="0"></div>
 
         <div class="side-panel" id="side-panel">
             <div class="panel-header">

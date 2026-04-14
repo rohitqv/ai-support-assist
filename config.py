@@ -16,6 +16,16 @@ class Config:
 
     DB_PATH = os.getenv("DB_PATH", "data/tickets.db")
 
+    # Optional: built by scripts/build_user_access_kb.py from .docs/.ticket-list/
+    USER_ACCESS_KB_PATH = os.getenv(
+        "USER_ACCESS_KB_PATH",
+        "data/knowledge/user_access_kb.json",
+    )
+    USER_ACCESS_PLAYBOOK_PATH = os.getenv(
+        "USER_ACCESS_PLAYBOOK_PATH",
+        "data/knowledge/user_access_ai_playbook.json",
+    )
+
     LANGFUSE_SECRET_KEY = os.getenv("LANGFUSE_SECRET_KEY")
     LANGFUSE_PUBLIC_KEY = os.getenv("LANGFUSE_PUBLIC_KEY")
     LANGFUSE_HOST = os.getenv("LANGFUSE_HOST")
