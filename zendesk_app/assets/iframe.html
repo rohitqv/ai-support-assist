@@ -6,167 +6,389 @@
   <title>AI Support Assist</title>
   <script src="https://static.zdassets.com/zendesk_app_framework_sdk/2.0/zaf_sdk.min.js"></script>
   <style>
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
       font-size: 13px;
-      line-height: 1.45;
-      margin: 0;
-      padding: 10px 12px;
-      color: #1f2937;
+      line-height: 1.5;
+      color: #2f3941;
       background: #fff;
+      padding: 12px;
     }
-    h1 {
+
+    /* Header */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .header h1 {
       font-size: 14px;
-      font-weight: 600;
-      margin: 0 0 8px 0;
+      font-weight: 700;
+      color: #2f3941;
     }
-    .muted { color: #6b7280; font-size: 12px; }
-    .err {
-      background: #fef2f2;
-      border: 1px solid #fecaca;
-      color: #991b1b;
-      padding: 8px;
-      border-radius: 6px;
-      font-size: 12px;
-    }
-    .section { margin-top: 10px; }
-    .label {
-      font-weight: 600;
+    .btn-refresh {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: none;
+      border: 1px solid #d8dcde;
+      border-radius: 4px;
+      padding: 4px 8px;
       font-size: 11px;
+      color: #68737d;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn-refresh:hover { border-color: #1f73b7; color: #1f73b7; }
+    .btn-refresh:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .subtitle {
+      font-size: 12px;
+      color: #68737d;
+      margin-bottom: 12px;
+    }
+
+    /* Sections */
+    .section { margin-bottom: 14px; }
+    .section-label {
+      font-size: 10px;
+      font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.03em;
-      color: #6b7280;
+      letter-spacing: 0.05em;
+      color: #87929d;
       margin-bottom: 4px;
     }
-    .box {
-      background: #f9fafb;
-      border: 1px solid #e5e7eb;
-      border-radius: 8px;
-      padding: 10px;
+    .section-body {
+      background: #f8f9f9;
+      border: 1px solid #e9ebed;
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 13px;
+      line-height: 1.5;
       white-space: pre-wrap;
       word-break: break-word;
     }
-    ol.steps { margin: 6px 0 0 18px; padding: 0; }
-    ol.steps li { margin-bottom: 6px; }
+
+    /* Classification badge */
+    .badge-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .badge-tier1 { background: #edf7ff; color: #1f73b7; border: 1px solid #adcce4; }
+    .badge-tier2 { background: #fff5e1; color: #ad5e18; border: 1px solid #e4c18a; }
+    .badge-type { background: #f5f5f5; color: #49545c; border: 1px solid #d8dcde; }
+
+    /* Copy button */
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+    .btn-copy {
+      background: none;
+      border: 1px solid #d8dcde;
+      border-radius: 4px;
+      padding: 2px 6px;
+      font-size: 10px;
+      color: #68737d;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn-copy:hover { border-color: #1f73b7; color: #1f73b7; }
+    .btn-copy.copied { border-color: #038153; color: #038153; }
+
+    /* Steps */
+    ol.steps {
+      margin: 0;
+      padding: 0 0 0 20px;
+      font-size: 13px;
+    }
+    ol.steps li { margin-bottom: 4px; }
+
+    /* Loading */
+    .loading {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 0;
+      color: #68737d;
+      font-size: 12px;
+    }
+    .spinner {
+      width: 24px;
+      height: 24px;
+      border: 3px solid #e9ebed;
+      border-top-color: #1f73b7;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin-bottom: 10px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Error */
+    .error-box {
+      background: #fff0f1;
+      border: 1px solid #e9a2a8;
+      color: #8c232c;
+      padding: 10px;
+      border-radius: 6px;
+      font-size: 12px;
+    }
+    .error-box button {
+      margin-top: 8px;
+      background: #fff;
+      border: 1px solid #e9a2a8;
+      border-radius: 4px;
+      padding: 4px 10px;
+      font-size: 11px;
+      color: #8c232c;
+      cursor: pointer;
+    }
+    .error-box button:hover { background: #fff0f1; }
   </style>
 </head>
 <body>
-  <h1>AI Support Assist</h1>
-  <p class="muted" id="subtitle">Loading ticket…</p>
+  <div class="header">
+    <h1>AI Support Assist</h1>
+    <button class="btn-refresh" id="refreshBtn" title="Regenerate AI analysis" disabled>
+      &#x21bb; Refresh
+    </button>
+  </div>
+  <div class="subtitle" id="subtitle">Loading ticket...</div>
   <div id="root"></div>
 
   <script>
-    const client = ZAFClient.init();
+    var client = ZAFClient.init();
+    var _zendesk_id = null;
+    var _api_base = "";
 
-    function baseUrl(meta) {
-      const s = (meta && meta.settings && meta.settings.api_base_url) || "";
+    function getBaseUrl(meta) {
+      var s = (meta && meta.settings && meta.settings.api_base_url) || "";
       return String(s).replace(/\/$/, "");
     }
 
-    function clearEl(id) {
-      const el = document.getElementById(id);
+    function clearRoot() {
+      var el = document.getElementById("root");
       while (el.firstChild) el.removeChild(el.firstChild);
       return el;
     }
 
+    function showLoading(message) {
+      var root = clearRoot();
+      var wrapper = document.createElement("div");
+      wrapper.className = "loading";
+      var spin = document.createElement("div");
+      spin.className = "spinner";
+      wrapper.appendChild(spin);
+      var text = document.createTextNode(message || "Analyzing ticket...");
+      wrapper.appendChild(text);
+      root.appendChild(wrapper);
+    }
+
     function showError(msg) {
-      clearEl("root");
-      const div = document.createElement("div");
-      div.className = "err";
-      div.textContent = msg;
-      document.getElementById("root").appendChild(div);
+      var root = clearRoot();
+      var div = document.createElement("div");
+      div.className = "error-box";
+      div.appendChild(document.createTextNode(msg));
+      var btn = document.createElement("button");
+      btn.textContent = "Retry";
+      btn.onclick = function () { loadTicket(); };
+      div.appendChild(btn);
+      root.appendChild(div);
       document.getElementById("subtitle").textContent = "";
     }
 
-    function addSection(root, title, textContent) {
-      const sec = document.createElement("div");
-      sec.className = "section";
-      const lab = document.createElement("div");
-      lab.className = "label";
-      lab.textContent = title;
-      const box = document.createElement("div");
-      box.className = "box";
-      box.textContent = textContent;
-      sec.appendChild(lab);
-      sec.appendChild(box);
-      root.appendChild(sec);
-    }
-
     function renderTicket(data) {
-      const t = data.ticket || {};
-      const ai = t.ai_response || {};
-      const steps = ai.suggested_steps || [];
-      const sub = document.getElementById("subtitle");
-      sub.textContent =
-        "Ticket #" + String(t.zendesk_id || "") +
-        (t.organization ? " · " + String(t.organization) : "");
+      var t = data.ticket || {};
+      var ai = t.ai_response || {};
+      var steps = ai.suggested_steps || [];
 
-      const root = clearEl("root");
+      // Subtitle
+      var sub = document.getElementById("subtitle");
+      var parts = ["Ticket #" + String(t.zendesk_id || "")];
+      if (t.organization) parts.push(t.organization);
+      sub.textContent = parts.join(" \u00b7 ");
 
-      if (t.issue_type || t.tier != null) {
-        const line =
-          String(t.issue_type || "") +
-          (t.tier != null ? " · Tier " + String(t.tier) : "");
-        addSection(root, "Classification", line.trim() || "—");
+      var root = clearRoot();
+
+      // Classification badges
+      if (t.tier != null || t.issue_type) {
+        var sec = document.createElement("div");
+        sec.className = "section";
+        var label = document.createElement("div");
+        label.className = "section-label";
+        label.textContent = "Classification";
+        sec.appendChild(label);
+        var row = document.createElement("div");
+        row.className = "badge-row";
+        if (t.tier != null) {
+          var b = document.createElement("span");
+          b.className = "badge " + (t.tier === 1 ? "badge-tier1" : "badge-tier2");
+          b.textContent = "Tier " + t.tier;
+          row.appendChild(b);
+        }
+        if (t.issue_type) {
+          var bt = document.createElement("span");
+          bt.className = "badge badge-type";
+          bt.textContent = t.issue_type;
+          row.appendChild(bt);
+        }
+        sec.appendChild(row);
+        root.appendChild(sec);
       }
 
-      addSection(root, "Suggested reply", ai.drafted_response || "(none)");
+      // Summary
+      if (t.summary) {
+        var sumSec = document.createElement("div");
+        sumSec.className = "section";
+        var sumLabel = document.createElement("div");
+        sumLabel.className = "section-label";
+        sumLabel.textContent = "Summary";
+        var sumBody = document.createElement("div");
+        sumBody.className = "section-body";
+        sumBody.textContent = t.summary;
+        sumSec.appendChild(sumLabel);
+        sumSec.appendChild(sumBody);
+        root.appendChild(sumSec);
+      }
 
-      const sec = document.createElement("div");
-      sec.className = "section";
-      const lab = document.createElement("div");
-      lab.className = "label";
-      lab.textContent = "Suggested steps (agent)";
-      sec.appendChild(lab);
+      // Suggested Reply with Copy
+      var replySec = document.createElement("div");
+      replySec.className = "section";
+      var replyHeader = document.createElement("div");
+      replyHeader.className = "section-header";
+      var replyLabel = document.createElement("div");
+      replyLabel.className = "section-label";
+      replyLabel.textContent = "Suggested Reply";
+      replyHeader.appendChild(replyLabel);
+
+      if (ai.drafted_response) {
+        var copyBtn = document.createElement("button");
+        copyBtn.className = "btn-copy";
+        copyBtn.textContent = "Copy";
+        copyBtn.onclick = function () {
+          navigator.clipboard.writeText(ai.drafted_response).then(function () {
+            copyBtn.textContent = "Copied!";
+            copyBtn.classList.add("copied");
+            setTimeout(function () {
+              copyBtn.textContent = "Copy";
+              copyBtn.classList.remove("copied");
+            }, 2000);
+          });
+        };
+        replyHeader.appendChild(copyBtn);
+      }
+      replySec.appendChild(replyHeader);
+      var replyBody = document.createElement("div");
+      replyBody.className = "section-body";
+      replyBody.textContent = ai.drafted_response || "(No response generated)";
+      replySec.appendChild(replyBody);
+      root.appendChild(replySec);
+
+      // Suggested Steps
+      var stepsSec = document.createElement("div");
+      stepsSec.className = "section";
+      var stepsLabel = document.createElement("div");
+      stepsLabel.className = "section-label";
+      stepsLabel.textContent = "Suggested Steps";
+      stepsSec.appendChild(stepsLabel);
       if (steps.length) {
-        const ol = document.createElement("ol");
+        var ol = document.createElement("ol");
         ol.className = "steps";
         steps.forEach(function (s) {
-          const li = document.createElement("li");
+          var li = document.createElement("li");
           li.textContent = String(s);
           ol.appendChild(li);
         });
-        sec.appendChild(ol);
+        stepsSec.appendChild(ol);
       } else {
-        const m = document.createElement("div");
-        m.className = "muted";
-        m.textContent = "No steps returned.";
-        sec.appendChild(m);
+        var noSteps = document.createElement("div");
+        noSteps.className = "section-body";
+        noSteps.textContent = "No steps returned.";
+        noSteps.style.color = "#87929d";
+        noSteps.style.fontStyle = "italic";
+        stepsSec.appendChild(noSteps);
       }
-      root.appendChild(sec);
+      root.appendChild(stepsSec);
+
+      // Enable refresh button
+      document.getElementById("refreshBtn").disabled = false;
+
+      // Resize to fit
+      setTimeout(resizeApp, 50);
+    }
+
+    function loadTicket() {
+      if (!_api_base) {
+        showError("Set api_base_url in Admin > Apps > AI Support Assist settings.");
+        return;
+      }
+      showLoading("Analyzing ticket...");
+      document.getElementById("refreshBtn").disabled = true;
+
+      var url = _api_base + "/api/tickets/by-zendesk/" + encodeURIComponent(_zendesk_id);
+      fetch(url, { method: "GET", credentials: "omit" })
+        .then(function (res) {
+          return res.json().then(function (body) {
+            if (!res.ok) throw new Error((body.error || res.statusText) + (body.detail ? " " + body.detail : ""));
+            return body;
+          });
+        })
+        .then(renderTicket)
+        .catch(function (e) {
+          showError("Could not load analysis: " + (e && e.message ? e.message : String(e)));
+        });
+    }
+
+    function refreshTicket() {
+      showLoading("Regenerating analysis...");
+      document.getElementById("refreshBtn").disabled = true;
+
+      var url = _api_base + "/api/tickets/by-zendesk/" + encodeURIComponent(_zendesk_id) + "/refresh";
+      fetch(url, { method: "POST", credentials: "omit" })
+        .then(function (res) {
+          return res.json().then(function (body) {
+            if (!res.ok) throw new Error((body.error || res.statusText) + (body.detail ? " " + body.detail : ""));
+            return body;
+          });
+        })
+        .then(renderTicket)
+        .catch(function (e) {
+          showError("Refresh failed: " + (e && e.message ? e.message : String(e)));
+        });
+    }
+
+    function resizeApp() {
+      var height = Math.max(document.body.scrollHeight, 200);
+      client.invoke("resize", { width: "100%", height: height + "px" });
     }
 
     client.on("app.registered", function () {
-      client.invoke("resize", { width: "100%", height: "420px" });
+      client.invoke("resize", { width: "100%", height: "300px" });
     });
 
+    document.getElementById("refreshBtn").onclick = refreshTicket;
+
+    // Observe DOM changes to auto-resize
+    var observer = new MutationObserver(function () {
+      setTimeout(resizeApp, 50);
+    });
+    observer.observe(document.getElementById("root"), { childList: true, subtree: true });
+
+    // Init: read ticket ID and API base URL, then load
     Promise.all([client.get("ticket.id"), client.metadata()])
       .then(function (results) {
-        const ticketId = results[0]["ticket.id"];
-        const meta = results[1];
-        const api = baseUrl(meta);
-        if (!api) {
-          showError(
-            "Set the app parameter api_base_url in Admin → Apps → AI Support Assist (your Assist API base URL, no trailing slash)."
-          );
-          return;
-        }
-        const url = api + "/api/tickets/by-zendesk/" + encodeURIComponent(ticketId);
-        return fetch(url, { method: "GET", credentials: "omit" })
-          .then(function (res) {
-            return res.json().then(function (body) {
-              if (!res.ok) {
-                const detail = body.detail ? " " + body.detail : "";
-                throw new Error((body.error || res.statusText) + detail);
-              }
-              return body;
-            });
-          })
-          .then(renderTicket)
-          .catch(function (e) {
-            showError("Could not load analysis: " + (e && e.message ? e.message : String(e)));
-          });
+        _zendesk_id = results[0]["ticket.id"];
+        _api_base = getBaseUrl(results[1]);
+        loadTicket();
       })
       .catch(function (e) {
         showError("Zendesk client error: " + (e && e.message ? e.message : String(e)));
