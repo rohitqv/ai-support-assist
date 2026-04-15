@@ -1,12 +1,11 @@
-from flask import Flask, Response, request, send_from_directory
+from flask import Flask, Response, request
 from config import Config
 from db.database import init_db
 from routes.tickets import tickets_bp
-from routes.config_routes import config_bp
 
 
 def create_app():
-    app = Flask(__name__, static_folder="static", static_url_path="/static")
+    app = Flask(__name__)
 
     @app.after_request
     def _cors_api(response):
@@ -27,11 +26,6 @@ def create_app():
 
     # Register blueprints
     app.register_blueprint(tickets_bp)
-    app.register_blueprint(config_bp)
-
-    @app.route("/")
-    def index():
-        return send_from_directory("static", "index.html")
 
     return app
 

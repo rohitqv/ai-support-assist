@@ -21,11 +21,3 @@ CREATE TABLE IF NOT EXISTS ai_responses (
     suggested_steps TEXT,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
-
-CREATE TABLE IF NOT EXISTS fetch_log (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    fetched_at TEXT DEFAULT CURRENT_TIMESTAMP,
-    ticket_count INTEGER,
-    new_tickets INTEGER,
-    updated_tickets INTEGER
-);

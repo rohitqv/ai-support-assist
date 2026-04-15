@@ -22,7 +22,6 @@ def test_init_db_creates_tables(db_path):
     close_db(conn)
     assert "tickets" in tables
     assert "ai_responses" in tables
-    assert "fetch_log" in tables
 
 
 def test_upsert_ticket(db_path):

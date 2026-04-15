@@ -1,5 +1,4 @@
 import requests
-from datetime import datetime, timedelta, timezone
 
 
 class ZendeskClient:
@@ -33,109 +32,6 @@ class ZendeskClient:
             for org in resp.json().get("organizations", []):
                 out[str(org["id"])] = (org.get("name") or "").strip()
         return out
-
-    @staticmethod
-    def _looks_like_zendesk_org_id(value):
-        """Stored org field may be a raw id (long digit string) before name resolution."""
-        if value is None:
-            return False
-        s = str(value).strip()
-        return s.isdigit() and len(s) >= 8
-
-    @staticmethod
-    def has_pending_organization_id_backfill(conn):
-        """True if any row still stores a long digit-only organization (likely Zendesk org id)."""
-        row = conn.execute(
-            """
-            SELECT EXISTS(
-                SELECT 1 FROM tickets
-                WHERE organization IS NOT NULL
-                AND trim(CAST(organization AS TEXT)) GLOB '[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]*'
-            )
-            """
-        ).fetchone()
-        return bool(row[0])
-
-    def backfill_stored_organization_names(self, conn):
-        """Update rows that still store a numeric Zendesk organization_id as organization.
-
-        Incremental ticket search often skips older tickets, so those rows never get
-        re-upserted with resolved names. This heals the SQLite table in one pass.
-
-        Skips quickly when nothing looks unresolved (no extra DISTINCT scan or Zendesk calls).
-        """
-        if not self.has_pending_organization_id_backfill(conn):
-            return 0
-        rows = conn.execute(
-            "SELECT DISTINCT organization FROM tickets WHERE organization IS NOT NULL AND trim(organization) != ''"
-        ).fetchall()
-        ids = []
-        for row in rows:
-            o = row["organization"]
-            if self._looks_like_zendesk_org_id(o):
-                ids.append(str(o).strip())
-        if not ids:
-            return 0
-        lookup = self._fetch_organization_names(ids)
-        total = 0
-        for oid_s, name in lookup.items():
-            if not name:
-                continue
-            cur = conn.execute(
-                "UPDATE tickets SET organization = ? WHERE trim(CAST(organization AS TEXT)) = ?",
-                (name, oid_s),
-            )
-            total += cur.rowcount
-        conn.commit()
-        return total
-
-    @staticmethod
-    def _format_zendesk_date(ts):
-        """Convert any ISO timestamp string or datetime to Zendesk-compatible format (no microseconds, Z suffix)."""
-        if isinstance(ts, str):
-            # Parse and reformat to strip microseconds and +00:00 offset
-            ts = ts.replace("+00:00", "Z")
-            for fmt in ("%Y-%m-%dT%H:%M:%S.%fZ", "%Y-%m-%dT%H:%M:%SZ", "%Y-%m-%dT%H:%M:%S"):
-                try:
-                    dt = datetime.strptime(ts.rstrip("Z"), fmt.rstrip("Z"))
-                    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
-                except ValueError:
-                    continue
-            return ts  # fallback: return as-is
-        if isinstance(ts, datetime):
-            return ts.strftime("%Y-%m-%dT%H:%M:%SZ")
-        return ts
-
-    def fetch_tickets(self, updated_after=None, status="open"):
-        """Fetch tickets from Zendesk. If updated_after is None, fetches last 48 hours."""
-        if updated_after is None:
-            updated_after = (datetime.now(timezone.utc) - timedelta(hours=48)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        else:
-            updated_after = self._format_zendesk_date(updated_after)
-
-        query = f"type:ticket updated>{updated_after}"
-        if status:
-            query += f" status:{status}"
-
-        tickets = []
-        url = f"{self.base_url}/search.json"
-        params = {"query": query, "sort_by": "updated_at", "sort_order": "desc"}
-
-        while url:
-            response = requests.get(url, auth=self.auth, params=params)
-            response.raise_for_status()
-            data = response.json()
-            tickets.extend(data.get("results", []))
-            url = data.get("next_page")
-            params = None  # next_page URL includes params
-
-        need_ids = []
-        for t in tickets:
-            if not self._embedded_org_name(t) and t.get("organization_id") is not None:
-                need_ids.append(t["organization_id"])
-        org_lookup = self._fetch_organization_names(need_ids)
-
-        return [self._normalize_ticket(t, org_lookup=org_lookup) for t in tickets]
 
     def get_ticket_with_comments(self, ticket_id):
         """Fetch a single ticket with its comments for full context."""
