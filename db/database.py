@@ -50,30 +50,6 @@ def update_ticket_classification(conn, zendesk_id, tier, issue_type, summary):
     conn.commit()
 
 
-def get_tickets(conn, tier=None, org=None, search=None, sort_by="updated_at", sort_order="desc"):
-    query = "SELECT * FROM tickets WHERE 1=1"
-    params = []
-
-    if tier and tier != "all":
-        query += " AND tier = ?"
-        params.append(int(tier))
-    if org:
-        query += " AND organization LIKE ?"
-        params.append(f"%{org}%")
-    if search:
-        query += " AND (subject LIKE ? OR description LIKE ?)"
-        params.append(f"%{search}%")
-        params.append(f"%{search}%")
-
-    allowed_sort = {"updated_at", "created_at", "zendesk_id", "organization", "tier"}
-    if sort_by not in allowed_sort:
-        sort_by = "updated_at"
-    sort_order = "ASC" if sort_order.upper() == "ASC" else "DESC"
-    query += f" ORDER BY {sort_by} {sort_order}"
-
-    return [dict(row) for row in conn.execute(query, params).fetchall()]
-
-
 def get_ticket_by_id(conn, ticket_id):
     row = conn.execute("SELECT * FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
     return dict(row) if row else None
@@ -110,30 +86,8 @@ def clear_ai_responses(conn):
     return cur.rowcount
 
 
-def get_last_fetch_time(conn):
-    row = conn.execute(
-        "SELECT fetched_at FROM fetch_log ORDER BY fetched_at DESC LIMIT 1"
-    ).fetchone()
-    return row["fetched_at"] if row else None
-
-
-def log_fetch(conn, ticket_count, new_tickets, updated_tickets):
-    conn.execute(
-        "INSERT INTO fetch_log (ticket_count, new_tickets, updated_tickets) VALUES (?, ?, ?)",
-        (ticket_count, new_tickets, updated_tickets),
-    )
+def clear_ai_response_for_ticket(conn, ticket_id):
+    """Remove cached AI response for a single ticket so it regenerates on next view."""
+    cur = conn.execute("DELETE FROM ai_responses WHERE ticket_id = ?", (ticket_id,))
     conn.commit()
-
-
-def get_ticket_counts(conn):
-    total = conn.execute("SELECT COUNT(*) as c FROM tickets").fetchone()["c"]
-    tier1 = conn.execute("SELECT COUNT(*) as c FROM tickets WHERE tier = 1").fetchone()["c"]
-    tier2 = conn.execute("SELECT COUNT(*) as c FROM tickets WHERE tier = 2").fetchone()["c"]
-    return {"total": total, "tier1_count": tier1, "tier2_count": tier2}
-
-
-def get_unclassified_tickets(conn):
-    rows = conn.execute(
-        "SELECT * FROM tickets WHERE tier IS NULL"
-    ).fetchall()
-    return [dict(row) for row in rows]
+    return cur.rowcount

@@ -3,7 +3,7 @@ from flask import Blueprint, jsonify
 from db.database import (
     get_db, close_db, upsert_ticket, update_ticket_classification,
     get_ticket_by_id, get_ticket_by_zendesk_id, get_ai_response,
-    save_ai_response, clear_ai_responses,
+    save_ai_response, clear_ai_responses, clear_ai_response_for_ticket,
 )
 from services.zendesk import ZendeskClient
 from services.responder import ResponseDrafter
@@ -135,6 +135,29 @@ def get_ticket(ticket_id):
         ticket = get_ticket_by_id(conn, ticket_id)
         if not ticket:
             return jsonify({"error": "Ticket not found"}), 404
+        ticket = _ticket_with_ai_response(conn, ticket)
+        return jsonify({"ticket": ticket})
+    finally:
+        close_db(conn)
+
+
+@tickets_bp.route("/api/tickets/by-zendesk/<zendesk_id>/refresh", methods=["POST"])
+def refresh_ticket_ai(zendesk_id):
+    """Clear cached AI response for a single ticket and regenerate."""
+    conn = get_db(Config.DB_PATH)
+    try:
+        ticket = get_ticket_by_zendesk_id(conn, str(zendesk_id))
+        if not ticket:
+            return jsonify({"error": "Ticket not found"}), 404
+        clear_ai_response_for_ticket(conn, ticket["id"])
+        # Re-fetch ticket data from Zendesk to get latest comments
+        try:
+            zd = _get_zendesk_client()
+            full = zd.get_ticket_with_comments(str(zendesk_id))
+            upsert_ticket(conn, full)
+            ticket = get_ticket_by_zendesk_id(conn, str(zendesk_id))
+        except Exception:
+            pass  # Fall back to cached ticket data
         ticket = _ticket_with_ai_response(conn, ticket)
         return jsonify({"ticket": ticket})
     finally:
