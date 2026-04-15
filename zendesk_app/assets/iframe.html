@@ -23,10 +23,8 @@
       justify-content: space-between;
       margin-bottom: 8px;
     }
-    .header h1 {
-      font-size: 14px;
-      font-weight: 700;
-      color: #2f3941;
+    .header .subtitle {
+      margin-bottom: 0;
     }
     .btn-refresh {
       display: inline-flex;
@@ -48,6 +46,7 @@
       font-size: 12px;
       color: #68737d;
       margin-bottom: 12px;
+      flex: 1;
     }
 
     /* Sections */
@@ -157,12 +156,11 @@
 </head>
 <body>
   <div class="header">
-    <h1>AI Support Assist</h1>
+    <div class="subtitle" id="subtitle">Loading ticket...</div>
     <button class="btn-refresh" id="refreshBtn" title="Regenerate AI analysis" disabled>
       &#x21bb; Refresh
     </button>
   </div>
-  <div class="subtitle" id="subtitle">Loading ticket...</div>
   <div id="root"></div>
 
   <script>
