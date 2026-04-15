@@ -110,7 +110,10 @@ class ResponseDrafter:
         )
 
         content = response.choices[0].message.content
-        parsed = json.loads(content)
+        try:
+            parsed = json.loads(content)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"LLM returned non-JSON content: {content[:200]!r}") from exc
         return {
             "tier": parsed.get("tier"),
             "issue_type": parsed.get("issue_type"),

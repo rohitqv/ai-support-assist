@@ -76,3 +76,29 @@ def test_draft_response_defaults_missing_classification(mock_azure_cls):
     assert result["issue_type"] is None
     assert result["summary"] is None
     assert result["drafted_response"] == "Hi, let me help."
+
+
+@patch("services.responder.AzureOpenAI")
+def test_draft_response_raises_on_invalid_json(mock_azure_cls):
+    """Responder raises ValueError when LLM returns non-JSON content."""
+    mock_client = MagicMock()
+    mock_azure_cls.return_value = mock_client
+    mock_choice = MagicMock()
+    mock_choice.message.content = "This is not JSON"
+    mock_resp = MagicMock()
+    mock_resp.choices = [mock_choice]
+    mock_client.chat.completions.create.return_value = mock_resp
+
+    from services.responder import ResponseDrafter
+    drafter = ResponseDrafter(
+        endpoint="https://fake.openai.azure.com",
+        api_key="fake-key",
+        api_version="2024-02-01",
+        model="gpt-5-ces",
+    )
+
+    with pytest.raises(ValueError, match="LLM returned non-JSON"):
+        drafter.draft_response(
+            {"zendesk_id": "300", "subject": "Test", "description": "Test",
+             "organization": "Org", "status": "open", "tier": None},
+        )
