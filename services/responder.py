@@ -3,9 +3,16 @@ from openai import AzureOpenAI
 
 from services.knowledge_base import playbook_prompt_section, relevant_kb_context
 
-SYSTEM_PROMPT = """You are a Tier 1 support assistant for Qventus, a healthcare software company.
+SYSTEM_PROMPT = """You are a support assistant for Qventus, a healthcare software company.
 
-Given a support ticket, draft a professional response and suggest next steps for the support agent.
+Given a support ticket, perform the following:
+
+1. CLASSIFY the ticket:
+   - Tier: 1 (access-related: login issues, password resets, access provisioning, account setup) or 2 (data investigation: missing data, data discrepancies, report issues, system errors)
+   - Issue Type: one of [Login Issue, Password Reset, Access Request, Account Setup, Data Discrepancy, Missing Data, Report Issue, System Error, Other]
+   - Summary: one sentence describing the core issue
+
+2. DRAFT a professional response to the customer and suggest next steps for the support agent.
 
 When a "User access playbook" section is included below, use it to recognize issue patterns and resolution paths. Combine it with any "Past user-access tickets" examples: the playbook gives taxonomy and steps; the examples show real tone and wording.
 
@@ -13,7 +20,6 @@ Context:
 - Client: {organization}
 - Access managed by: {managed_by} (qventus or client)
 - EHR system: {ehr}
-- Tier: {tier}
 
 For Tier 1 (access) tickets:
 - If managed by Qventus: suggest specific provisioning/reset steps the support team can take
@@ -26,6 +32,9 @@ For Tier 2 (data investigation) tickets:
 When the user message includes a "Past user-access tickets" section, treat it as real examples from your team: mirror successful resolution patterns and tone, and adapt steps to the current ticket (do not copy unrelated details).
 
 Return JSON with:
+- "tier": integer 1 or 2
+- "issue_type": string (one of the types listed above)
+- "summary": one sentence summarizing the core issue
 - "drafted_response": a professional email/message response to the customer
 - "suggested_steps": an array of strings, each a concrete next step for the support agent
 
@@ -54,12 +63,14 @@ class ResponseDrafter:
         self.playbook_max_chars = playbook_max_chars
 
     def draft_response(self, ticket, managed_by="unknown", ehr="unknown"):
-        """Draft a response for a single ticket. Returns dict with drafted_response and suggested_steps."""
+        """Classify ticket and draft response in a single LLM call.
+
+        Returns dict with: tier, issue_type, summary, drafted_response, suggested_steps.
+        """
         system = SYSTEM_PROMPT.format(
             organization=ticket.get("organization", "Unknown"),
             managed_by=managed_by,
             ehr=ehr,
-            tier=ticket.get("tier", "Unknown"),
         )
         if self.playbook_path:
             pb = playbook_prompt_section(self.playbook_path, max_chars=self.playbook_max_chars)
@@ -101,6 +112,9 @@ class ResponseDrafter:
         content = response.choices[0].message.content
         parsed = json.loads(content)
         return {
+            "tier": parsed.get("tier"),
+            "issue_type": parsed.get("issue_type"),
+            "summary": parsed.get("summary"),
             "drafted_response": parsed.get("drafted_response", ""),
             "suggested_steps": parsed.get("suggested_steps", []),
         }
