@@ -18,6 +18,7 @@ from backend.products.base import BaseContextProvider
 
 _kb_cache: dict = {"path": None, "mtime": None, "data": None}
 _playbook_cache: dict = {"path": None, "mtime": None, "data": None}
+_doc_index_cache: dict = {"path": None, "mtime": None, "data": None}
 
 
 # ---------------------------------------------------------------------------
@@ -94,7 +95,39 @@ def _load_playbook_json(path: str | None):
     return data
 
 
-def _playbook_prompt_section(playbook_path: str | None, max_chars: int = 12000) -> str:
+def _load_doc_index(docs_path: str | None) -> dict | None:
+    """Load doc_index.json from the docs folder. Returns None if missing/invalid.
+
+    Uses mtime-based caching identical to _load_kb_json / _load_playbook_json.
+    """
+    if not docs_path:
+        return None
+    p = Path(docs_path) / "doc_index.json"
+    if not p.is_file():
+        return None
+    try:
+        mtime = p.stat().st_mtime
+    except OSError:
+        return None
+    global _doc_index_cache
+    if (
+        _doc_index_cache["path"] == str(p.resolve())
+        and _doc_index_cache["mtime"] == mtime
+        and _doc_index_cache["data"] is not None
+    ):
+        return _doc_index_cache["data"]
+    try:
+        with open(p, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (json.JSONDecodeError, OSError):
+        return None
+    if not isinstance(data.get("articles"), list):
+        return None
+    _doc_index_cache = {"path": str(p.resolve()), "mtime": mtime, "data": data}
+    return data
+
+
+def _playbook_prompt_section(playbook_path: str | None, max_chars: int = 24000) -> str:
     """Return a compact playbook string for LLM system/user context, or empty string."""
     data = _load_playbook_json(playbook_path)
     if not data:
@@ -149,17 +182,139 @@ def _playbook_prompt_section(playbook_path: str | None, max_chars: int = 12000) 
     return text[: max_chars - 3] + "..."
 
 
+def _parse_simple_frontmatter(raw: str) -> tuple[dict[str, str], str]:
+    """Parse a leading --- ... --- YAML-like block; return (metadata, body).
+
+    If the file does not start with a valid frontmatter fence, returns ({}, raw).
+    """
+    s = raw.strip()
+    if not s.startswith("---"):
+        return {}, raw
+    lines = s.splitlines()
+    if lines[0].strip() != "---":
+        return {}, raw
+    meta: dict[str, str] = {}
+    end_idx: int | None = None
+    for i in range(1, len(lines)):
+        line = lines[i]
+        if line.strip() == "---":
+            end_idx = i
+            break
+        if ":" in line:
+            key, _, val = line.partition(":")
+            k = key.strip()
+            if k:
+                meta[k] = val.strip()
+    if end_idx is None:
+        return {}, raw
+    body = "\n".join(lines[end_idx + 1 :]).strip()
+    return meta, body
+
+
+def _investigation_doc_matches(meta: dict[str, str], ticket: dict | None, ticket_text: str) -> bool:
+    """Whether a doc with metadata should be included for this ticket (pre-LLM gate)."""
+    scope = (meta.get("zendesk_doc_scope") or "always").strip().lower()
+    if scope != "conditional":
+        return True
+
+    tag_sub = (meta.get("zendesk_doc_match_tag_substring") or "").lower()
+    text_any_raw = meta.get("zendesk_doc_match_text_any") or ""
+    tags_lower = [t.lower() for t in (ticket.get("tags") or [])] if ticket else []
+    text_lower = (ticket_text or "").lower()
+
+    tag_ok = bool(tag_sub) and any(tag_sub in t for t in tags_lower)
+    phrases = [p.strip().lower() for p in text_any_raw.split("|") if p.strip()]
+    text_ok = bool(phrases) and any(p in text_lower for p in phrases)
+
+    if tag_sub and not text_any_raw.strip():
+        return tag_ok
+    if text_any_raw.strip() and not tag_sub:
+        return text_ok
+    if tag_sub and text_any_raw.strip():
+        return tag_ok or text_ok
+    return False
+
+
+def _investigation_doc_preamble(meta: dict[str, str]) -> str:
+    """Optional line explaining which classification a gated doc is for."""
+    cat = meta.get("zendesk_doc_target_category")
+    tier = meta.get("zendesk_doc_target_tier")
+    issue = meta.get("zendesk_doc_target_issue_type")
+    if not any((cat, tier, issue)):
+        return ""
+    parts: list[str] = []
+    if cat:
+        parts.append(f'category "{cat}"')
+    if tier:
+        parts.append(f"tier {tier}")
+    if issue:
+        parts.append(f'issue type "{issue}"')
+    return (
+        "Target classification: "
+        + ", ".join(parts)
+        + ". If your final classification matches, prioritize this document in suggested_steps "
+        "(and adapt customer-facing guidance into the reply when appropriate).\n\n"
+    )
+
+
+def _load_investigation_docs(
+    docs_path: str | None,
+    ticket: dict | None = None,
+    ticket_text: str = "",
+    max_chars: int = 16000,
+) -> str:
+    """Load .md and .txt files from the investigation docs folder.
+
+    Files may start with frontmatter (see zendesk_docs conventions). Documents with
+    zendesk_doc_scope: conditional are included only when tag/text signals match.
+
+    Returns a single string with all selected docs concatenated, or empty string.
+    """
+    if not docs_path:
+        return ""
+    p = Path(docs_path)
+    if not p.is_dir():
+        return ""
+
+    parts: list[str] = []
+    total = 0
+    for fp in sorted(p.iterdir()):
+        if fp.suffix.lower() not in (".md", ".txt"):
+            continue
+        try:
+            raw = fp.read_text(encoding="utf-8").strip()
+        except OSError:
+            continue
+        if not raw:
+            continue
+        meta, body = _parse_simple_frontmatter(raw)
+        if not body:
+            continue
+        if not _investigation_doc_matches(meta, ticket, ticket_text):
+            continue
+        preamble = _investigation_doc_preamble(meta)
+        block = f"--- {fp.stem} ---\n{preamble}{body}\n"
+        if total + len(block) > max_chars:
+            break
+        parts.append(block)
+        total += len(block)
+
+    if not parts:
+        return ""
+    return "## Investigation Documentation\n\n" + "\n".join(parts)
+
+
 def _relevant_kb_context(
     ticket_text: str,
     organization: str | None,
     kb_path: str | None,
     limit: int = 5,
-    max_chars: int = 6000,
-) -> str:
-    """Return a string of past ticket resolutions for the LLM, or empty string."""
+    max_chars: int = 12000,
+) -> tuple[str, list[dict]]:
+    """Return (formatted_string, list_of_references) for matched KB entries."""
     data = _load_kb_json(kb_path)
     if not data:
-        return ""
+        return "", []
 
     org = (organization or "").lower()
     q_tokens = _tokenize(ticket_text)
@@ -179,7 +334,7 @@ def _relevant_kb_context(
         e_text = " ".join(
             [
                 e.get("subject") or "",
-                " ".join(e.get("customer_public_messages") or [])[:1500],
+                " ".join(e.get("customer_public_messages") or [])[:3000],
             ]
         )
         overlap = len(q_tokens & _tokenize(e_text))
@@ -191,6 +346,16 @@ def _relevant_kb_context(
     scored.sort(key=lambda x: -x[0])
     picked = [e for _, e in scored[:limit]]
 
+    kb_references = [
+        {
+            "zendesk_id": e.get("zendesk_id", ""),
+            "zendesk_url": e.get("zendesk_url", ""),
+            "subject": e.get("subject", ""),
+            "organization": e.get("organization", ""),
+        }
+        for e in picked
+    ]
+
     lines: list[str] = []
     total = 0
     for e in picked:
@@ -198,39 +363,26 @@ def _relevant_kb_context(
             f"Ticket #{e.get('zendesk_id')} ({e.get('organization', '')}) — {e.get('subject', '')}",
         ]
         for i, rep in enumerate(e.get("agent_public_replies") or [], 1):
-            block_parts.append(f"  Agent reply {i}: {_clip(rep, 900)}")
+            block_parts.append(f"  Agent reply {i}: {_clip(rep, 1500)}")
         for i, note in enumerate(e.get("internal_agent_notes") or [], 1):
-            block_parts.append(f"  Internal note {i}: {_clip(note, 500)}")
+            block_parts.append(f"  Internal note {i}: {_clip(note, 900)}")
         block = "\n".join(block_parts)
         if total + len(block) > max_chars:
             break
         lines.append(block)
         total += len(block) + 1
 
-    if not lines:
-        return ""
+    formatted = ""
+    if lines:
+        formatted = (
+            "Past user-access tickets (reference for tone, steps, and solutions — adapt to the current case):\n"
+            + "\n---\n".join(lines)
+        )
 
-    return (
-        "Past user-access tickets (reference for tone, steps, and solutions — adapt to the current case):\n"
-        + "\n---\n".join(lines)
-    )
+    return formatted, kb_references
 
 
 # ---------------------------------------------------------------------------
-# Cache helpers (useful for tests)
-# ---------------------------------------------------------------------------
-
-
-def clear_kb_cache() -> None:
-    global _kb_cache
-    _kb_cache = {"path": None, "mtime": None, "data": None}
-
-
-def clear_playbook_cache() -> None:
-    global _playbook_cache
-    _playbook_cache = {"path": None, "mtime": None, "data": None}
-
-
 # ---------------------------------------------------------------------------
 # Public class
 # ---------------------------------------------------------------------------
@@ -239,13 +391,22 @@ def clear_playbook_cache() -> None:
 class PeriopContextProvider(BaseContextProvider):
     """Keyword-search context provider for the Periop product."""
 
-    def __init__(self, kb_path: str, playbook_path: str) -> None:
+    def __init__(self, kb_path: str, playbook_path: str, docs_path: str | None = None) -> None:
         self.kb_path = kb_path
         self.playbook_path = playbook_path
+        self.docs_path = docs_path
 
-    def get_context(self, ticket_text: str, organization: str | None = None) -> dict:
-        """Return relevant KB context and playbook section for LLM prompts."""
+    def get_context(
+        self,
+        ticket_text: str,
+        organization: str | None = None,
+        ticket: dict | None = None,
+    ) -> dict:
+        """Return relevant KB context, playbook, investigation docs, and KB references for LLM prompts."""
+        relevant_text, kb_references = _relevant_kb_context(ticket_text, organization, self.kb_path)
         return {
-            "relevant_tickets": _relevant_kb_context(ticket_text, organization, self.kb_path),
+            "relevant_tickets": relevant_text,
             "playbook": _playbook_prompt_section(self.playbook_path),
+            "investigation_docs": _load_investigation_docs(self.docs_path, ticket=ticket, ticket_text=ticket_text),
+            "kb_references": kb_references,
         }
