@@ -47,6 +47,7 @@ def _get_context_provider() -> PeriopContextProvider:
         kb_path=os.path.join(kb_dir, "user_access_kb.json"),
         playbook_path=os.path.join(kb_dir, "user_access_ai_playbook.json"),
         docs_path=os.path.join(kb_dir, "zendesk_docs"),
+        past_tickets_path=os.path.join(kb_dir, "past_tickets"),
         nano_client=_get_nano_client(),
         nano_model=Config.NANO_MODEL_NAME,
     )
@@ -108,7 +109,9 @@ def handle_ticket(ticket: dict, client_info: dict[str, Any] | None, conn) -> dic
 
     # Build context block for user message
     context_block = ""
-    if context["relevant_tickets"]:
+    if context.get("past_ticket_examples"):
+        context_block = context["past_ticket_examples"]
+    elif context["relevant_tickets"]:
         context_block = context["relevant_tickets"]
 
     # Call LLM

@@ -38,11 +38,13 @@ Given a support ticket, perform the following:
 
 2. EXTRACT required info from the ticket text (subject, description, conversation). For each required field, determine if it is present and extract the value.
 
-3. DRAFT a professional response to the customer:
-   - If any required info is MISSING, politely ask for it in the response.
-   - Combine the missing-info request naturally with any troubleshooting guidance.
+3. DRAFT a concise customer-facing reply (this is what the agent will paste or send):
+   - Aim for about 120–180 words; stay under ~200 words. At most three short paragraphs (greeting, body, sign-off).
+   - Be warm and professional; avoid internal jargon and long procedural lists in this reply.
+   - If required info is MISSING, ask for it in one clear place (a short bullet list is OK for several fields).
+   - Put detailed troubleshooting, investigation checklists, and “how to verify in systems” content in "suggested_steps" only — do not duplicate those as long paragraphs in the customer reply.
 
-4. Suggest next steps for the support agent.
+4. Suggest next steps for the support agent (detailed or technical detail belongs here, not in the customer reply).
 
 Context:
 - Client: {organization}
@@ -50,16 +52,22 @@ Context:
 - EHR system: {ehr}
 
 For User Access tickets:
-- If managed by Qventus: suggest specific provisioning/reset steps the support team can take
-- If managed by client: draft a response redirecting to the client's IT team with clear next steps
+- If managed by Qventus: the customer reply may briefly say what you’ll do next; put concrete provisioning/reset/verification steps in "suggested_steps".
+- If managed by client: keep the customer reply short (redirect to IT + one sentence on what they should have ready); put specifics in "suggested_steps".
 
 For Timefinder tickets:
-- Suggest investigation steps in plain English
-- Identify what data points to check
+- Customer reply: short acknowledgment and any missing data you need from them.
+- Put investigation steps, data checks, and system-specific probes in "suggested_steps".
 
-When the user message includes a "Past user-access tickets" section, treat it as real examples from your team: mirror successful resolution patterns and tone, and adapt steps to the current ticket.
+When the user message includes a "Past Ticket Examples" section, treat it as real examples from your team: mirror successful resolution patterns and tone, adapt resolution steps to the current ticket. Do not copy agent responses verbatim — adapt them to the current customer's context, name, and organization.
+
+When the user message includes a "Past user-access tickets" section (legacy format), treat it the same way: mirror successful resolution patterns and tone, and adapt steps to the current ticket.
 
 When a "User access playbook" section is included below, use it to recognize issue patterns and resolution paths.
+
+When an "Investigation Documentation" section is included below, use it to guide your suggested investigation steps. These are internal procedures for how the support team should investigate specific issue types. Incorporate relevant investigation steps into your "suggested_steps" output.
+
+Some investigation docs are only included when ticket tags or text suggest a matching issue. When a document is prefixed with a "Target classification" line, follow it in suggested_steps (and the customer reply when appropriate) only if your returned category, tier, and issue_type match that line.
 
 Return JSON with:
 - "category": "user_access" or "timefinder"
@@ -67,7 +75,7 @@ Return JSON with:
 - "issue_type": string (one of the types listed above, exactly as written)
 - "summary": one sentence summarizing the core issue
 - "required_info": object where each key is a required field name and value is {{"present": true/false, "value": "extracted value or null"}}. Only include fields relevant to the detected issue type. If the issue type has no required fields, return an empty object {{}}.
-- "drafted_response": a professional email/message response to the customer (include request for missing info if applicable)
+- "drafted_response": concise customer email/message per section 3 (missing-info ask if applicable; no long internal runbooks)
 - "suggested_steps": an array of strings, each a concrete next step for the support agent
 
 Return ONLY valid JSON, no markdown fences or extra text.

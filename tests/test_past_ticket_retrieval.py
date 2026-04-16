@@ -230,3 +230,44 @@ def test_two_stage_retrieval_none_path():
 
     assert result == ""
     assert refs == []
+
+
+def test_context_provider_returns_past_ticket_examples(past_tickets_dir):
+    """PeriopContextProvider.get_context() should return past_ticket_examples."""
+    from backend.products.periop.context import PeriopContextProvider
+
+    mock_client = MagicMock()
+    mock_client.chat.completions.create.side_effect = [
+        # past tickets stage 1
+        MagicMock(choices=[MagicMock(message=MagicMock(
+            content='{"relevant_category_ids": ["password_reset"]}'
+        ))]),
+        # past tickets stage 2
+        MagicMock(choices=[MagicMock(message=MagicMock(
+            content='{"relevant_ticket_ids": ["ticket_100"]}'
+        ))]),
+    ]
+
+    # Minimal KB and playbook
+    kb = {"meta": {}, "entries": []}
+    kb_path = os.path.join(past_tickets_dir, "kb.json")
+    with open(kb_path, "w") as f:
+        json.dump(kb, f)
+    pb = {"meta": {"title": "t"}, "issue_types": []}
+    pb_path = os.path.join(past_tickets_dir, "pb.json")
+    with open(pb_path, "w") as f:
+        json.dump(pb, f)
+
+    provider = PeriopContextProvider(
+        kb_path=kb_path,
+        playbook_path=pb_path,
+        past_tickets_path=past_tickets_dir,
+        nano_client=mock_client,
+        nano_model="gpt-5.4-nano",
+    )
+    ctx = provider.get_context("I can't log in", organization="TestOrg")
+
+    assert "past_ticket_examples" in ctx
+    assert "Login Issue" in ctx["past_ticket_examples"]
+    assert "relevant_tickets" in ctx
+    assert ctx["relevant_tickets"] == ""  # deprecated, should be empty
