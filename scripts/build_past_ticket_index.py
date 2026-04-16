@@ -90,3 +90,76 @@ def _parse_llm_ticket_result(raw: str) -> dict | None:
     if data.get("category") not in CATEGORIES:
         data["category"] = "other"
     return data
+
+
+def _render_ticket_markdown(entry: dict, llm_result: dict) -> str:
+    """Render a single ticket as a markdown file with frontmatter."""
+    zid = entry.get("zendesk_id", "unknown")
+    url = entry.get("zendesk_url", "")
+    org = entry.get("organization", "")
+    cat = llm_result.get("category", "other")
+    title = llm_result.get("title", "Untitled")
+    problem = llm_result.get("problem", "")
+    steps = llm_result.get("resolution_steps") or []
+    details = llm_result.get("key_details") or []
+    sample = llm_result.get("sample_agent_response", "")
+
+    lines = [
+        "---",
+        f'zendesk_id: "{zid}"',
+        f'zendesk_url: "{url}"',
+        f'organization: "{org}"',
+        f'category: "{cat}"',
+        "---",
+        "",
+        f"# {title}",
+        "",
+        f"**Problem:** {problem}",
+        "",
+    ]
+    if steps:
+        lines.append("**Resolution path:**")
+        for i, step in enumerate(steps, 1):
+            lines.append(f"{i}. {step}")
+        lines.append("")
+    if details:
+        lines.append("**Key details:**")
+        for d in details:
+            lines.append(f"- {d}")
+        lines.append("")
+    if sample:
+        lines.append("**Sample agent response:**")
+        lines.append(f"> {sample}")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def _build_category_index(category_id: str, tickets: list[dict]) -> dict:
+    """Build a doc_index.json for a single category subfolder.
+
+    Args:
+        category_id: The category key (e.g. "password_reset").
+        tickets: List of dicts, each with "zendesk_id" and "llm" (the parsed LLM result).
+
+    Returns:
+        Dict matching the per-category doc_index.json schema.
+    """
+    entries = []
+    for t in tickets:
+        zid = t["zendesk_id"]
+        llm = t["llm"]
+        entries.append({
+            "id": f"ticket_{zid}",
+            "file": f"ticket_{zid}.md",
+            "title": llm.get("title", ""),
+            "summary": llm.get("summary", ""),
+            "symptoms": llm.get("symptoms") or [],
+            "category": category_id,
+        })
+    return {
+        "schema_version": 1,
+        "category_id": category_id,
+        "category_description": CATEGORIES.get(category_id, ""),
+        "built_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "tickets": entries,
+    }

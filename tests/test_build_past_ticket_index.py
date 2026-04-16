@@ -86,3 +86,81 @@ def test_parse_llm_ticket_result_rejects_invalid_json():
 
     result = _parse_llm_ticket_result("not json at all {{{")
     assert result is None
+
+
+def test_render_ticket_markdown_has_frontmatter_and_sections():
+    from scripts.build_past_ticket_index import _render_ticket_markdown
+
+    entry = {
+        "zendesk_id": "44324",
+        "zendesk_url": "https://analyticsmd.zendesk.com/agent/tickets/44324",
+        "organization": "Allina::All Hospitals",
+    }
+    llm_result = {
+        "category": "password_reset",
+        "title": "Login Issues — Password Reset",
+        "problem": "User unable to log in after setup.",
+        "resolution_steps": ["Triggered Okta reset", "Generated temp password"],
+        "key_details": ["Client URL: https://allinahealth.qventus.com/"],
+        "sample_agent_response": "I have triggered a password reset for your account.",
+    }
+    md = _render_ticket_markdown(entry, llm_result)
+    assert 'zendesk_id: "44324"' in md
+    assert 'category: "password_reset"' in md
+    assert "# Login Issues" in md
+    assert "**Problem:**" in md
+    assert "**Resolution path:**" in md
+    assert "Triggered Okta reset" in md
+    assert "**Key details:**" in md
+    assert "**Sample agent response:**" in md
+    assert "I have triggered a password reset" in md
+
+
+def test_render_ticket_markdown_handles_empty_sections():
+    from scripts.build_past_ticket_index import _render_ticket_markdown
+
+    entry = {"zendesk_id": "99", "zendesk_url": "", "organization": ""}
+    llm_result = {
+        "category": "other",
+        "title": "Misc Ticket",
+        "problem": "Unknown issue.",
+        "resolution_steps": [],
+        "key_details": [],
+        "sample_agent_response": "",
+    }
+    md = _render_ticket_markdown(entry, llm_result)
+    assert 'zendesk_id: "99"' in md
+    assert "# Misc Ticket" in md
+
+
+def test_build_category_index_schema():
+    from scripts.build_past_ticket_index import _build_category_index
+
+    tickets = [
+        {
+            "zendesk_id": "111",
+            "llm": {
+                "title": "Login Issue",
+                "summary": "User locked out.",
+                "symptoms": ["can't log in", "locked out"],
+                "category": "password_reset",
+            },
+        },
+        {
+            "zendesk_id": "222",
+            "llm": {
+                "title": "Another Login",
+                "summary": "Password expired.",
+                "symptoms": ["password expired"],
+                "category": "password_reset",
+            },
+        },
+    ]
+    index = _build_category_index("password_reset", tickets)
+    assert index["category_id"] == "password_reset"
+    assert len(index["tickets"]) == 2
+    assert index["tickets"][0]["id"] == "ticket_111"
+    assert index["tickets"][0]["file"] == "ticket_111.md"
+    assert "title" in index["tickets"][0]
+    assert "summary" in index["tickets"][0]
+    assert "symptoms" in index["tickets"][0]
