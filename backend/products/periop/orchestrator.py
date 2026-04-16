@@ -36,6 +36,17 @@ def _get_context_provider() -> PeriopContextProvider:
     )
 
 
+def _extract_tag_hint(ticket: dict) -> str:
+    """Extract category hint from Zendesk tags (user_access__* or timefinder__*)."""
+    tags = [t.lower().strip() for t in (ticket.get("tags") or [])]
+    for tag in tags:
+        if tag.startswith("user_access"):
+            return "user_access (tag: " + tag + ")"
+        if tag.startswith("timefinder"):
+            return "timefinder (tag: " + tag + ")"
+    return "unknown (no category tag found)"
+
+
 def handle_ticket(ticket: dict, client_info: dict[str, Any] | None, conn) -> dict:
     """Classify and draft a response for a Periop ticket.
 
@@ -63,10 +74,12 @@ def handle_ticket(ticket: dict, client_info: dict[str, Any] | None, conn) -> dic
 
     # Build system prompt
     prompt_template = _load_prompt()
+    tag_hint = _extract_tag_hint(ticket)
     system_prompt = prompt_template.format(
         organization=ticket.get("organization", "Unknown"),
         access_managed_by=access_managed_by,
         ehr=ehr,
+        tag_hint=tag_hint,
     )
     if context["playbook"]:
         system_prompt += "\n\n" + context["playbook"]
@@ -84,10 +97,12 @@ def handle_ticket(ticket: dict, client_info: dict[str, Any] | None, conn) -> dic
         "status": "ok",
         "product": "periop",
         "classification": {
+            "category": result.get("category"),
             "tier": result.get("tier"),
             "issue_type": result.get("issue_type"),
             "summary": result.get("summary"),
         },
+        "required_info": result.get("required_info", {}),
         "drafted_response": result.get("drafted_response", ""),
         "suggested_steps": result.get("suggested_steps", []),
     }

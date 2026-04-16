@@ -57,9 +57,11 @@ class ResponseDrafter:
         except json.JSONDecodeError as exc:
             raise ValueError(f"LLM returned non-JSON content: {content[:200]!r}") from exc
         return {
+            "category": parsed.get("category"),
             "tier": parsed.get("tier"),
             "issue_type": parsed.get("issue_type"),
             "summary": parsed.get("summary"),
+            "required_info": parsed.get("required_info", {}),
             "drafted_response": parsed.get("drafted_response", ""),
             "suggested_steps": parsed.get("suggested_steps", []),
         }
