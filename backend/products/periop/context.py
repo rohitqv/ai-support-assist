@@ -7,10 +7,13 @@ the public surface is now PeriopContextProvider.get_context().
 from __future__ import annotations
 
 import json
+import logging
 import re
 from pathlib import Path
 
 from backend.products.base import BaseContextProvider
+
+_logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Module-level caches (one per JSON file)
@@ -125,6 +128,124 @@ def _load_doc_index(docs_path: str | None) -> dict | None:
         return None
     _doc_index_cache = {"path": str(p.resolve()), "mtime": mtime, "data": data}
     return data
+
+
+_RETRIEVAL_SYSTEM_PROMPT = """\
+You select which support documents are relevant to a Zendesk support ticket.
+Return JSON: {"relevant_doc_ids": ["id1", "id2"]}
+Rules:
+- Include only docs that would genuinely help investigate or resolve the ticket.
+- Return an empty list if no documents are relevant.
+- Err on the side of inclusion when uncertain — missing a relevant doc is worse than including an extra one."""
+
+_MAX_TICKET_CHARS_FOR_RETRIEVAL = 3000
+
+
+def _build_retrieval_user_prompt(ticket_text: str, ticket: dict | None, articles: list[dict]) -> str:
+    """Build the user message for the nano retrieval call."""
+    subject = (ticket or {}).get("subject", "")
+    organization = (ticket or {}).get("organization", "")
+    tags = ", ".join((ticket or {}).get("tags") or [])
+
+    lines = [
+        "## Ticket",
+        f"Subject: {subject}",
+        f"Organization: {organization}",
+        f"Tags: {tags}",
+        f"Description:\n{ticket_text[:_MAX_TICKET_CHARS_FOR_RETRIEVAL]}",
+        "",
+        "## Available Documents",
+    ]
+    for a in articles:
+        symptoms = ", ".join(a.get("symptoms") or [])
+        lines.append(f"ID: {a['id']}")
+        lines.append(f"Title: {a['title']}")
+        lines.append(f"Summary: {a['summary']}")
+        lines.append(f"Symptoms: {symptoms}")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def _retrieve_relevant_docs(
+    docs_path: str | None,
+    ticket_text: str,
+    ticket: dict | None,
+    nano_client,
+    nano_model: str,
+    max_chars: int = 16000,
+) -> str:
+    """Retrieve relevant investigation docs using LLM-driven semantic matching.
+
+    1. Load doc_index.json (cached).
+    2. Ask nano model which docs are relevant to the ticket.
+    3. Load full .md content for matched doc IDs.
+    4. On any failure, fall back to _load_investigation_docs().
+
+    Returns formatted string identical in shape to _load_investigation_docs().
+    """
+    if not docs_path:
+        return ""
+
+    index = _load_doc_index(docs_path)
+
+    # Fallback: no index -> use legacy keyword matching
+    if index is None:
+        return _load_investigation_docs(docs_path, ticket=ticket, ticket_text=ticket_text, max_chars=max_chars)
+
+    articles = index.get("articles") or []
+    if not articles:
+        return ""
+
+    # Build lookup: id -> article
+    articles_by_id = {a["id"]: a for a in articles}
+
+    try:
+        user_prompt = _build_retrieval_user_prompt(ticket_text, ticket, articles)
+        response = nano_client.chat.completions.create(
+            model=nano_model,
+            messages=[
+                {"role": "system", "content": _RETRIEVAL_SYSTEM_PROMPT},
+                {"role": "user", "content": user_prompt},
+            ],
+            response_format={"type": "json_object"},
+        )
+        content = response.choices[0].message.content
+        parsed = json.loads(content)
+        doc_ids = parsed.get("relevant_doc_ids") or []
+    except Exception:
+        _logger.warning("Nano retrieval failed, falling back to keyword matching", exc_info=True)
+        return _load_investigation_docs(docs_path, ticket=ticket, ticket_text=ticket_text, max_chars=max_chars)
+
+    if not doc_ids:
+        return ""
+
+    # Load full content for each matched doc, respecting char budget
+    p = Path(docs_path)
+    parts: list[str] = []
+    total = 0
+    for doc_id in doc_ids:
+        article = articles_by_id.get(doc_id)
+        if not article:
+            continue
+        fp = p / article["file"]
+        try:
+            raw = fp.read_text(encoding="utf-8").strip()
+        except OSError:
+            continue
+        if not raw:
+            continue
+        _, body = _parse_simple_frontmatter(raw)
+        if not body:
+            continue
+        block = f"--- {fp.stem} ---\n{body}\n"
+        if total + len(block) > max_chars:
+            break
+        parts.append(block)
+        total += len(block)
+
+    if not parts:
+        return ""
+    return "## Investigation Documentation\n\n" + "\n".join(parts)
 
 
 def _playbook_prompt_section(playbook_path: str | None, max_chars: int = 24000) -> str:

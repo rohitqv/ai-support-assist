@@ -73,3 +73,119 @@ def test_load_doc_index_returns_none_for_missing_file():
         from backend.products.periop.context import _load_doc_index
 
         assert _load_doc_index(d) is None
+
+
+from unittest.mock import MagicMock, patch
+
+
+def test_retrieve_relevant_docs_calls_nano_and_loads_matched_files(doc_index_dir):
+    from backend.products.periop.context import _retrieve_relevant_docs
+
+    mock_client = MagicMock()
+    mock_client.chat.completions.create.return_value.choices = [
+        MagicMock(message=MagicMock(content='{"relevant_doc_ids": ["case_duration"]}'))
+    ]
+
+    ticket_text = "The surgery time estimate looks completely wrong"
+    ticket = {"tags": ["timefinder__duration"], "subject": "surgery time wrong"}
+
+    result = _retrieve_relevant_docs(
+        docs_path=doc_index_dir,
+        ticket_text=ticket_text,
+        ticket=ticket,
+        nano_client=mock_client,
+        nano_model="gpt-5.4-nano",
+    )
+
+    assert "Case Duration" in result
+    assert "Password Reset" not in result
+    mock_client.chat.completions.create.assert_called_once()
+
+
+def test_retrieve_relevant_docs_returns_empty_when_no_docs_relevant(doc_index_dir):
+    from backend.products.periop.context import _retrieve_relevant_docs
+
+    mock_client = MagicMock()
+    mock_client.chat.completions.create.return_value.choices = [
+        MagicMock(message=MagicMock(content='{"relevant_doc_ids": []}'))
+    ]
+
+    result = _retrieve_relevant_docs(
+        docs_path=doc_index_dir,
+        ticket_text="billing inquiry about invoice",
+        ticket=None,
+        nano_client=mock_client,
+        nano_model="gpt-5.4-nano",
+    )
+
+    assert result == ""
+
+
+def test_retrieve_relevant_docs_respects_max_chars(doc_index_dir):
+    from backend.products.periop.context import _retrieve_relevant_docs
+
+    mock_client = MagicMock()
+    mock_client.chat.completions.create.return_value.choices = [
+        MagicMock(
+            message=MagicMock(
+                content='{"relevant_doc_ids": ["password_reset", "case_duration"]}'
+            )
+        )
+    ]
+
+    # Set max_chars so low only one doc fits
+    result = _retrieve_relevant_docs(
+        docs_path=doc_index_dir,
+        ticket_text="test",
+        ticket=None,
+        nano_client=mock_client,
+        nano_model="gpt-5.4-nano",
+        max_chars=150,
+    )
+
+    # Should include first doc (password_reset) but not exceed budget
+    assert "Password Reset" in result
+
+
+def test_retrieve_relevant_docs_falls_back_on_api_error(doc_index_dir):
+    """When nano call raises, fall back to keyword matching (returns non-empty for always-scoped docs)."""
+    from backend.products.periop.context import _retrieve_relevant_docs
+
+    mock_client = MagicMock()
+    mock_client.chat.completions.create.side_effect = Exception("API timeout")
+
+    result = _retrieve_relevant_docs(
+        docs_path=doc_index_dir,
+        ticket_text="password reset help",
+        ticket=None,
+        nano_client=mock_client,
+        nano_model="gpt-5.4-nano",
+    )
+
+    # Fallback loads all docs (no frontmatter = scope "always")
+    assert "Password Reset" in result
+    assert "Case Duration" in result
+
+
+def test_retrieve_relevant_docs_falls_back_when_no_index(doc_index_dir):
+    """When doc_index.json is missing, fall back to keyword matching."""
+    import os
+
+    os.remove(os.path.join(doc_index_dir, "doc_index.json"))
+
+    from backend.products.periop.context import _retrieve_relevant_docs
+
+    mock_client = MagicMock()
+
+    result = _retrieve_relevant_docs(
+        docs_path=doc_index_dir,
+        ticket_text="password reset",
+        ticket=None,
+        nano_client=mock_client,
+        nano_model="gpt-5.4-nano",
+    )
+
+    # Fallback should still load the docs
+    assert "Password Reset" in result
+    # nano should NOT have been called
+    mock_client.chat.completions.create.assert_not_called()
