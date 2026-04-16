@@ -22,6 +22,8 @@ _logger = logging.getLogger(__name__)
 _kb_cache: dict = {"path": None, "mtime": None, "data": None}
 _playbook_cache: dict = {"path": None, "mtime": None, "data": None}
 _doc_index_cache: dict = {"path": None, "mtime": None, "data": None}
+_past_tickets_root_cache: dict = {"path": None, "mtime": None, "data": None}
+_past_tickets_cat_cache: dict[str, dict] = {}
 
 
 # ---------------------------------------------------------------------------
@@ -246,6 +248,245 @@ def _retrieve_relevant_docs(
     if not parts:
         return ""
     return "## Investigation Documentation\n\n" + "\n".join(parts)
+
+
+_STAGE1_SYSTEM_PROMPT = """\
+You select which past-ticket categories are relevant to a Zendesk support ticket.
+Return JSON: {"relevant_category_ids": ["id1", "id2"]}
+Rules:
+- Include only categories that contain tickets similar to the incoming one.
+- Return an empty list if no categories match.
+- Err on inclusion when uncertain."""
+
+_STAGE2_SYSTEM_PROMPT = """\
+You select which specific past tickets are most relevant to a Zendesk support ticket.
+Return JSON: {"relevant_ticket_ids": ["id1", "id2"]}
+Rules:
+- Pick up to 3 tickets that best match the incoming ticket's problem.
+- Prefer tickets from the same organization when available.
+- Return an empty list if none are relevant."""
+
+
+def _load_past_tickets_root_index(past_tickets_path: str) -> dict | None:
+    """Load the root doc_index.json from past_tickets/."""
+    p = Path(past_tickets_path) / "doc_index.json"
+    if not p.is_file():
+        return None
+    try:
+        mtime = p.stat().st_mtime
+    except OSError:
+        return None
+    global _past_tickets_root_cache
+    if (
+        _past_tickets_root_cache["path"] == str(p.resolve())
+        and _past_tickets_root_cache["mtime"] == mtime
+        and _past_tickets_root_cache["data"] is not None
+    ):
+        return _past_tickets_root_cache["data"]
+    try:
+        with open(p, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (json.JSONDecodeError, OSError):
+        return None
+    if not isinstance(data.get("categories"), list):
+        return None
+    _past_tickets_root_cache = {"path": str(p.resolve()), "mtime": mtime, "data": data}
+    return data
+
+
+def _load_past_tickets_category_index(past_tickets_path: str, category_id: str) -> dict | None:
+    """Load a per-category doc_index.json from past_tickets/{category_id}/."""
+    p = Path(past_tickets_path) / category_id / "doc_index.json"
+    if not p.is_file():
+        return None
+    try:
+        mtime = p.stat().st_mtime
+    except OSError:
+        return None
+    global _past_tickets_cat_cache
+    cache_key = str(p.resolve())
+    cached = _past_tickets_cat_cache.get(cache_key)
+    if cached and cached["mtime"] == mtime and cached["data"] is not None:
+        return cached["data"]
+    try:
+        with open(p, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (json.JSONDecodeError, OSError):
+        return None
+    _past_tickets_cat_cache[cache_key] = {"mtime": mtime, "data": data}
+    return data
+
+
+def _build_stage1_user_prompt(ticket_text: str, ticket: dict | None, categories: list[dict]) -> str:
+    """Build user message for stage 1 (category selection)."""
+    subject = (ticket or {}).get("subject", "")
+    organization = (ticket or {}).get("organization", "")
+    tags = ", ".join((ticket or {}).get("tags") or [])
+    lines = [
+        "## Ticket",
+        f"Subject: {subject}",
+        f"Organization: {organization}",
+        f"Tags: {tags}",
+        f"Description:\n{ticket_text[:_MAX_TICKET_CHARS_FOR_RETRIEVAL]}",
+        "",
+        "## Available Categories",
+    ]
+    for c in categories:
+        symptoms = ", ".join(c.get("symptoms") or [])
+        lines.append(f"ID: {c['id']}")
+        lines.append(f"Title: {c['title']}")
+        lines.append(f"Summary: {c['summary']}")
+        lines.append(f"Symptoms: {symptoms}")
+        lines.append(f"Ticket count: {c.get('ticket_count', 0)}")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def _build_stage2_user_prompt(ticket_text: str, ticket: dict | None, tickets: list[dict]) -> str:
+    """Build user message for stage 2 (ticket selection within a category)."""
+    subject = (ticket or {}).get("subject", "")
+    organization = (ticket or {}).get("organization", "")
+    lines = [
+        "## Ticket",
+        f"Subject: {subject}",
+        f"Organization: {organization}",
+        f"Description:\n{ticket_text[:_MAX_TICKET_CHARS_FOR_RETRIEVAL]}",
+        "",
+        "## Available Past Tickets",
+    ]
+    for t in tickets:
+        symptoms = ", ".join(t.get("symptoms") or [])
+        lines.append(f"ID: {t['id']}")
+        lines.append(f"Title: {t['title']}")
+        lines.append(f"Summary: {t['summary']}")
+        lines.append(f"Symptoms: {symptoms}")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def _retrieve_past_ticket_examples(
+    past_tickets_path: str | None,
+    ticket_text: str,
+    ticket: dict | None,
+    nano_client,
+    nano_model: str,
+    max_chars: int = 8000,
+) -> tuple[str, list[dict]]:
+    """Retrieve relevant past ticket examples using two-stage LLM-driven matching.
+
+    Stage 1: Select relevant categories from root doc_index.json.
+    Stage 2: For each matched category, select specific tickets.
+
+    Returns (formatted_examples, ticket_references).
+    """
+    if not past_tickets_path:
+        return "", []
+
+    root_index = _load_past_tickets_root_index(past_tickets_path)
+    if root_index is None:
+        return "", []
+
+    categories = root_index.get("categories") or []
+    if not categories:
+        return "", []
+
+    # Stage 1: category selection
+    try:
+        stage1_prompt = _build_stage1_user_prompt(ticket_text, ticket, categories)
+        response = nano_client.chat.completions.create(
+            model=nano_model,
+            messages=[
+                {"role": "system", "content": _STAGE1_SYSTEM_PROMPT},
+                {"role": "user", "content": stage1_prompt},
+            ],
+            response_format={"type": "json_object"},
+        )
+        content = response.choices[0].message.content
+        parsed = json.loads(content)
+        category_ids = parsed.get("relevant_category_ids") or []
+    except Exception:
+        _logger.warning("Past ticket stage-1 retrieval failed", exc_info=True)
+        return "", []
+
+    if not category_ids:
+        return "", []
+
+    # Stage 2: ticket selection within each matched category
+    all_ticket_ids: list[tuple[str, str]] = []  # (category_id, ticket_id)
+    for cat_id in category_ids:
+        cat_index = _load_past_tickets_category_index(past_tickets_path, cat_id)
+        if not cat_index:
+            continue
+        cat_tickets = cat_index.get("tickets") or []
+        if not cat_tickets:
+            continue
+        try:
+            stage2_prompt = _build_stage2_user_prompt(ticket_text, ticket, cat_tickets)
+            response = nano_client.chat.completions.create(
+                model=nano_model,
+                messages=[
+                    {"role": "system", "content": _STAGE2_SYSTEM_PROMPT},
+                    {"role": "user", "content": stage2_prompt},
+                ],
+                response_format={"type": "json_object"},
+            )
+            content = response.choices[0].message.content
+            parsed = json.loads(content)
+            ticket_ids = parsed.get("relevant_ticket_ids") or []
+        except Exception:
+            _logger.warning("Past ticket stage-2 retrieval failed for %s", cat_id, exc_info=True)
+            continue
+        for tid in ticket_ids:
+            all_ticket_ids.append((cat_id, tid))
+
+    if not all_ticket_ids:
+        return "", []
+
+    # Load full markdown for matched tickets
+    p = Path(past_tickets_path)
+    parts: list[str] = []
+    refs: list[dict] = []
+    total = 0
+
+    # Build lookup: category_id -> {ticket_id: ticket_entry}
+    ticket_lookups: dict[str, dict[str, dict]] = {}
+    for cat_id, tid in all_ticket_ids:
+        if cat_id not in ticket_lookups:
+            cat_index = _load_past_tickets_category_index(past_tickets_path, cat_id)
+            if cat_index:
+                ticket_lookups[cat_id] = {t["id"]: t for t in (cat_index.get("tickets") or [])}
+        lookup = ticket_lookups.get(cat_id, {})
+        ticket_entry = lookup.get(tid)
+        if not ticket_entry:
+            continue
+        fp = p / cat_id / ticket_entry["file"]
+        try:
+            raw = fp.read_text(encoding="utf-8").strip()
+        except OSError:
+            continue
+        if not raw:
+            continue
+        _, body = _parse_simple_frontmatter(raw)
+        if not body:
+            continue
+        block = f"--- {fp.stem} ---\n{body}\n"
+        if total + len(block) > max_chars:
+            break
+        parts.append(block)
+        total += len(block)
+        # Extract zendesk_id from ticket_entry id (ticket_XXXXX -> XXXXX)
+        zid = tid.replace("ticket_", "") if tid.startswith("ticket_") else tid
+        refs.append({
+            "zendesk_id": zid,
+            "zendesk_url": f"https://analyticsmd.zendesk.com/agent/tickets/{zid}",
+            "subject": ticket_entry.get("title", ""),
+            "organization": "",
+        })
+
+    if not parts:
+        return "", []
+    formatted = "## Past Ticket Examples\n\nUse these past resolutions to inform your approach and tone. Adapt — do not copy verbatim.\n\n" + "\n".join(parts)
+    return formatted, refs
 
 
 def _playbook_prompt_section(playbook_path: str | None, max_chars: int = 24000) -> str:
