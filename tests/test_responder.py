@@ -12,9 +12,8 @@ def _make_mock_response(content_dict):
     return mock_resp
 
 
-@patch("services.responder.AzureOpenAI")
+@patch("backend.shared.responder.AzureOpenAI")
 def test_draft_response_returns_classification_fields(mock_azure_cls):
-    """Responder must return tier, issue_type, summary alongside drafted_response and suggested_steps."""
     mock_client = MagicMock()
     mock_azure_cls.return_value = mock_client
     mock_client.chat.completions.create.return_value = _make_mock_response({
@@ -25,7 +24,7 @@ def test_draft_response_returns_classification_fields(mock_azure_cls):
         "suggested_steps": ["Check Okta status", "Reset password"],
     })
 
-    from services.responder import ResponseDrafter
+    from backend.shared.responder import ResponseDrafter
     drafter = ResponseDrafter(
         endpoint="https://fake.openai.azure.com",
         api_key="fake-key",
@@ -35,9 +34,9 @@ def test_draft_response_returns_classification_fields(mock_azure_cls):
 
     result = drafter.draft_response(
         {"zendesk_id": "100", "subject": "Login Issue", "description": "Can't log in",
-         "organization": "TestOrg", "status": "open", "tier": None},
-        managed_by="qventus",
-        ehr="Epic",
+         "organization": "TestOrg", "status": "open"},
+        system_prompt="You are a support assistant.",
+        context_block="Past tickets: ...",
     )
 
     assert result["tier"] == 1
@@ -47,9 +46,8 @@ def test_draft_response_returns_classification_fields(mock_azure_cls):
     assert result["suggested_steps"] == ["Check Okta status", "Reset password"]
 
 
-@patch("services.responder.AzureOpenAI")
+@patch("backend.shared.responder.AzureOpenAI")
 def test_draft_response_defaults_missing_classification(mock_azure_cls):
-    """If LLM omits classification fields, defaults are applied."""
     mock_client = MagicMock()
     mock_azure_cls.return_value = mock_client
     mock_client.chat.completions.create.return_value = _make_mock_response({
@@ -57,7 +55,7 @@ def test_draft_response_defaults_missing_classification(mock_azure_cls):
         "suggested_steps": ["Step 1"],
     })
 
-    from services.responder import ResponseDrafter
+    from backend.shared.responder import ResponseDrafter
     drafter = ResponseDrafter(
         endpoint="https://fake.openai.azure.com",
         api_key="fake-key",
@@ -67,9 +65,8 @@ def test_draft_response_defaults_missing_classification(mock_azure_cls):
 
     result = drafter.draft_response(
         {"zendesk_id": "200", "subject": "Help", "description": "Need help",
-         "organization": "Org", "status": "open", "tier": None},
-        managed_by="unknown",
-        ehr="unknown",
+         "organization": "Org", "status": "open"},
+        system_prompt="You are a support assistant.",
     )
 
     assert result["tier"] is None
@@ -78,9 +75,8 @@ def test_draft_response_defaults_missing_classification(mock_azure_cls):
     assert result["drafted_response"] == "Hi, let me help."
 
 
-@patch("services.responder.AzureOpenAI")
+@patch("backend.shared.responder.AzureOpenAI")
 def test_draft_response_raises_on_invalid_json(mock_azure_cls):
-    """Responder raises ValueError when LLM returns non-JSON content."""
     mock_client = MagicMock()
     mock_azure_cls.return_value = mock_client
     mock_choice = MagicMock()
@@ -89,7 +85,7 @@ def test_draft_response_raises_on_invalid_json(mock_azure_cls):
     mock_resp.choices = [mock_choice]
     mock_client.chat.completions.create.return_value = mock_resp
 
-    from services.responder import ResponseDrafter
+    from backend.shared.responder import ResponseDrafter
     drafter = ResponseDrafter(
         endpoint="https://fake.openai.azure.com",
         api_key="fake-key",
@@ -100,5 +96,6 @@ def test_draft_response_raises_on_invalid_json(mock_azure_cls):
     with pytest.raises(ValueError, match="LLM returned non-JSON"):
         drafter.draft_response(
             {"zendesk_id": "300", "subject": "Test", "description": "Test",
-             "organization": "Org", "status": "open", "tier": None},
+             "organization": "Org", "status": "open"},
+            system_prompt="You are a support assistant.",
         )
