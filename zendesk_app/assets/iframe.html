@@ -317,6 +317,7 @@
         ul.className = "req-info-list";
         reqKeys.forEach(function (key) {
           var info = reqInfo[key];
+          if (!info || typeof info !== "object") return;
           var li = document.createElement("li");
           var icon = document.createElement("span");
           icon.className = "req-icon " + (info.present ? "present" : "missing");

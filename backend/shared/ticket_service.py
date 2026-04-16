@@ -185,6 +185,8 @@ def refresh_ticket_ai(conn, zendesk_id: str) -> dict | None:
     if not ticket:
         return None
     clear_ai_response_for_ticket(conn, ticket["id"])
+    # Reset classification so it gets re-evaluated with the new AI response
+    update_ticket_classification(conn, str(zendesk_id), None, None, None, category=None)
     try:
         zd = _get_zendesk_client()
         full = zd.get_ticket_with_comments(str(zendesk_id))

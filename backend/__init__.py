@@ -26,7 +26,10 @@ def create_app() -> Flask:
             return Response(status=204)
 
     init_db(Config.DB_PATH)
-    with get_connection(Config.DB_PATH) as conn:
+    conn = get_connection(Config.DB_PATH)
+    try:
         migrate_db(conn)
+    finally:
+        conn.close()
     app.register_blueprint(tickets_bp)
     return app
