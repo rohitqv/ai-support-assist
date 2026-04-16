@@ -58,6 +58,7 @@ def coming_soon_response(product: str) -> dict:
     return {
         "status": "coming_soon",
         "product": product,
+        "message": f"Support for {product} is coming soon.",
         "classification": None,
         "drafted_response": None,
         "suggested_steps": None,

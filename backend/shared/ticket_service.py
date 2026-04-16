@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 from backend.db.database import (
     clear_ai_response_for_ticket,
@@ -93,6 +96,7 @@ def ticket_with_ai_response(conn, ticket: dict) -> dict:
         ticket["ai_response"] = {
             "status": "unknown_product",
             "product": None,
+            "message": "No product tag found on this ticket. Add a tag (e.g. 'periop') and refresh.",
             "classification": None,
             "drafted_response": None,
             "suggested_steps": None,
@@ -109,7 +113,28 @@ def ticket_with_ai_response(conn, ticket: dict) -> dict:
     except Exception:
         ticket_for_llm = ticket
 
-    result = product_module.handle_ticket(ticket_for_llm, client_info, conn)
+    try:
+        result = product_module.handle_ticket(ticket_for_llm, client_info, conn)
+    except (FileNotFoundError, OSError) as exc:
+        logger.error("Knowledge base error for ticket %s: %s", ticket_id, exc, exc_info=True)
+        ticket["ai_response"] = {
+            "status": "kb_error",
+            "product": product_key,
+            "message": "Knowledge base could not be loaded. Contact your admin.",
+            "drafted_response": None,
+            "suggested_steps": None,
+        }
+        return ticket
+    except Exception as exc:
+        logger.error("LLM/AI error for ticket %s: %s", ticket_id, exc, exc_info=True)
+        ticket["ai_response"] = {
+            "status": "llm_error",
+            "product": product_key,
+            "message": "AI analysis is temporarily unavailable. Try refreshing in a moment.",
+            "drafted_response": None,
+            "suggested_steps": None,
+        }
+        return ticket
 
     # Coming soon — don't cache, just return
     if result.get("status") == "coming_soon":
@@ -159,8 +184,8 @@ def refresh_ticket_ai(conn, zendesk_id: str) -> dict | None:
         full["product"] = _detect_product_from_ticket(full)
         upsert_ticket(conn, full)
         ticket = get_ticket_by_zendesk_id(conn, str(zendesk_id))
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Zendesk re-fetch failed for %s, using stale data: %s", zendesk_id, exc)
     return ticket_with_ai_response(conn, ticket)
 
 

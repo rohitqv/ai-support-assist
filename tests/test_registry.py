@@ -39,6 +39,8 @@ def test_coming_soon_response_shape():
     resp = coming_soon_response("inpatient")
     assert resp["status"] == "coming_soon"
     assert resp["product"] == "inpatient"
+    assert resp["message"] is not None
+    assert "coming soon" in resp["message"].lower()
     assert resp["classification"] is None
     assert resp["drafted_response"] is None
     assert resp["suggested_steps"] is None

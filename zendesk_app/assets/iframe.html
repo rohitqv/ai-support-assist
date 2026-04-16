@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>AI Support Assist</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <script src="https://static.zdassets.com/zendesk_app_framework_sdk/2.0/zaf_sdk.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -152,6 +153,17 @@
       cursor: pointer;
     }
     .error-box button:hover { background: #fff0f1; }
+
+    /* Warning (non-fatal AI errors) */
+    .warning-box {
+      background: #fff8e8;
+      border: 1px solid #e4c18a;
+      color: #ad5e18;
+      padding: 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      line-height: 1.5;
+    }
   </style>
 </head>
 <body>
@@ -216,6 +228,17 @@
       sub.textContent = parts.join(" \u00b7 ");
 
       var root = clearRoot();
+
+      // Non-OK status — show warning box with message
+      if (ai.status && ai.status !== "ok") {
+        var warnSec = document.createElement("div");
+        warnSec.className = "warning-box";
+        warnSec.textContent = ai.message || "Something went wrong. Try refreshing.";
+        root.appendChild(warnSec);
+        document.getElementById("refreshBtn").disabled = false;
+        setTimeout(resizeApp, 50);
+        return;
+      }
 
       // Classification badges
       if (t.tier != null || t.issue_type) {

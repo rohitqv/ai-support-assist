@@ -1,6 +1,10 @@
+import logging
+
 from flask import Blueprint, jsonify, request
 
 from backend.db.database import close_db, get_db, get_ticket_by_id
+
+logger = logging.getLogger(__name__)
 from backend.shared.ticket_service import (
     clear_all_ai_cache,
     ensure_ticket_from_zendesk,
@@ -23,7 +27,11 @@ def get_ticket_by_zendesk_route(zendesk_id):
             return jsonify({"error": "zendesk_fetch_failed", "detail": str(e)}), 502
         if not ticket:
             return jsonify({"error": "Ticket not found"}), 404
-        ticket = ticket_with_ai_response(conn, ticket)
+        try:
+            ticket = ticket_with_ai_response(conn, ticket)
+        except Exception as e:
+            logger.error("Unhandled error in ticket_with_ai_response for %s: %s", zendesk_id, e, exc_info=True)
+            return jsonify({"error": "internal_error", "detail": str(e)}), 500
         return jsonify({"ticket": ticket})
     finally:
         close_db(conn)
@@ -48,7 +56,11 @@ def refresh_ticket_ai_route(zendesk_id):
     """Clear cached AI response for a single ticket and regenerate."""
     conn = get_db(Config.DB_PATH)
     try:
-        ticket = refresh_ticket_ai(conn, str(zendesk_id))
+        try:
+            ticket = refresh_ticket_ai(conn, str(zendesk_id))
+        except Exception as e:
+            logger.error("Unhandled error in refresh_ticket_ai for %s: %s", zendesk_id, e, exc_info=True)
+            return jsonify({"error": "internal_error", "detail": str(e)}), 500
         if not ticket:
             return jsonify({"error": "Ticket not found"}), 404
         return jsonify({"ticket": ticket})
