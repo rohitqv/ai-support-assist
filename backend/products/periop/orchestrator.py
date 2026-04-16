@@ -1,0 +1,93 @@
+"""Periop orchestrator — handles ticket classification and AI drafting for Periop product."""
+
+from __future__ import annotations
+
+import os
+from typing import Any
+
+from backend.products.periop.context import PeriopContextProvider
+from backend.shared.responder import ResponseDrafter
+from config import Config
+
+_PROMPTS_DIR = os.path.join(os.path.dirname(__file__), "prompts")
+
+
+def _load_prompt() -> str:
+    """Load the Periop draft_response prompt template."""
+    path = os.path.join(_PROMPTS_DIR, "draft_response.txt")
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def _get_responder() -> ResponseDrafter:
+    return ResponseDrafter(
+        Config.AZURE_ENDPOINT,
+        Config.AZURE_API_KEY,
+        Config.AZURE_API_VERSION,
+        Config.AZURE_MODEL_NAME,
+    )
+
+
+def _get_context_provider() -> PeriopContextProvider:
+    kb_dir = os.path.join(Config.KNOWLEDGE_BASE_DIR, "periop")
+    return PeriopContextProvider(
+        kb_path=os.path.join(kb_dir, "user_access_kb.json"),
+        playbook_path=os.path.join(kb_dir, "user_access_ai_playbook.json"),
+    )
+
+
+def handle_ticket(ticket: dict, client_info: dict[str, Any] | None, conn) -> dict:
+    """Classify and draft a response for a Periop ticket.
+
+    Args:
+        ticket: Ticket dict with zendesk_id, subject, description, organization, comments, etc.
+        client_info: Matched client config (access_managed_by, ehr) or None.
+        conn: DB connection (for future use; not used directly here).
+
+    Returns:
+        Standard response dict with status, product, classification, drafted_response, suggested_steps.
+    """
+    access_managed_by = client_info["access_managed_by"] if client_info else "unknown"
+    ehr = client_info["ehr"] if client_info else "unknown"
+
+    # Build context from knowledge base
+    context_provider = _get_context_provider()
+    ticket_text = " ".join([
+        ticket.get("subject") or "",
+        ticket.get("description") or "",
+        " ".join(
+            c.get("body", "") for c in (ticket.get("comments") or [])[:3]
+        ),
+    ])
+    context = context_provider.get_context(ticket_text, organization=ticket.get("organization"))
+
+    # Build system prompt
+    prompt_template = _load_prompt()
+    system_prompt = prompt_template.format(
+        organization=ticket.get("organization", "Unknown"),
+        access_managed_by=access_managed_by,
+        ehr=ehr,
+    )
+    if context["playbook"]:
+        system_prompt += "\n\n" + context["playbook"]
+
+    # Build context block for user message
+    context_block = ""
+    if context["relevant_tickets"]:
+        context_block = context["relevant_tickets"]
+
+    # Call LLM
+    responder = _get_responder()
+    result = responder.draft_response(ticket, system_prompt, context_block=context_block)
+
+    return {
+        "status": "ok",
+        "product": "periop",
+        "classification": {
+            "tier": result.get("tier"),
+            "issue_type": result.get("issue_type"),
+            "summary": result.get("summary"),
+        },
+        "drafted_response": result.get("drafted_response", ""),
+        "suggested_steps": result.get("suggested_steps", []),
+    }
