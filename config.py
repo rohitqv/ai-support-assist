@@ -26,6 +26,10 @@ class Config:
     AZURE_API_VERSION = os.getenv("api_version")
     AZURE_MODEL_NAME = os.getenv("AZURE_MODEL_NAME")
 
+    # Lightweight model for doc retrieval (vectorless RAG)
+    NANO_API_KEY = os.getenv("GPT_5_4_NANO_API_KEY")
+    NANO_MODEL_NAME = os.getenv("MODEL_NAME", "gpt-5.4-nano")
+
     DB_PATH = os.getenv("DB_PATH", str(_BASE_DIR / "data" / "tickets.db"))
 
     # Base directory for per-product knowledge files
@@ -37,6 +41,3 @@ class Config:
         str(_BASE_DIR / "config" / "client_access_delegation.json"),
     )
 
-    LANGFUSE_SECRET_KEY = os.getenv("LANGFUSE_SECRET_KEY")
-    LANGFUSE_PUBLIC_KEY = os.getenv("LANGFUSE_PUBLIC_KEY")
-    LANGFUSE_HOST = os.getenv("LANGFUSE_HOST")
