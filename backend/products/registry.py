@@ -53,34 +53,6 @@ def resolve_product(ticket: dict) -> tuple[str, Any] | None:
     return None
 
 
-# ── Backward-compatible aliases used by ticket_service (until Task 8 refactors it) ──
-def _compat_product_modules():
-    """Return dict[str, module] for legacy PRODUCT_MODULES access."""
-    return _get_product_map()
-
-
-class _ProductModulesProxy(dict):
-    """Lazy dict that populates on first access so top-level import works."""
-
-    def __getitem__(self, key):
-        if not dict.__len__(self):
-            self.update(_compat_product_modules())
-        return super().__getitem__(key)
-
-    def get(self, key, default=None):
-        if not dict.__len__(self):
-            self.update(_compat_product_modules())
-        return super().get(key, default)
-
-    def __contains__(self, key):
-        if not dict.__len__(self):
-            self.update(_compat_product_modules())
-        return super().__contains__(key)
-
-
-PRODUCT_MODULES = _ProductModulesProxy()
-
-
 def COMING_SOON_RESPONSE(product: str) -> dict:
     """Standard response for products not yet implemented."""
     return {
