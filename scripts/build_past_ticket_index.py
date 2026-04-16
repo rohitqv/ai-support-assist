@@ -163,3 +163,179 @@ def _build_category_index(category_id: str, tickets: list[dict]) -> dict:
         "built_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "tickets": entries,
     }
+
+
+def _build_root_index(category_data: dict[str, dict]) -> dict:
+    """Build the root doc_index.json with one entry per category.
+
+    Args:
+        category_data: Dict mapping category_id -> {"tickets": [{"llm": {...}}, ...]}.
+
+    Returns:
+        Dict matching the root doc_index.json schema.
+    """
+    categories = []
+    for cat_id, data in sorted(category_data.items()):
+        tickets = data.get("tickets") or []
+        # Aggregate and deduplicate symptoms
+        all_symptoms: list[str] = []
+        seen: set[str] = set()
+        for t in tickets:
+            for s in (t.get("llm") or {}).get("symptoms") or []:
+                sl = s.lower().strip()
+                if sl not in seen:
+                    seen.add(sl)
+                    all_symptoms.append(s)
+        categories.append({
+            "id": cat_id,
+            "title": CATEGORIES.get(cat_id, cat_id),
+            "summary": CATEGORIES.get(cat_id, ""),
+            "symptoms": all_symptoms[:20],  # cap at 20 to keep index prompt small
+            "ticket_count": len(tickets),
+        })
+    return {
+        "schema_version": 1,
+        "built_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "categories": categories,
+    }
+
+
+def _summarize_ticket(client, model: str, entry: dict) -> dict | None:
+    """Call LLM to classify and summarize a single ticket."""
+    categories_str = ", ".join(CATEGORIES.keys())
+    system_prompt = _CLASSIFY_SYSTEM_PROMPT.format(categories=categories_str)
+    user_prompt = _build_ticket_prompt(entry)
+
+    response = client.chat.completions.create(
+        model=model,
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        response_format={"type": "json_object"},
+    )
+    raw = response.choices[0].message.content
+    return _parse_llm_ticket_result(raw)
+
+
+def build_past_ticket_index(
+    source_data: dict,
+    output_dir: str,
+    client,
+    model: str,
+) -> dict:
+    """Process all tickets and write markdown files + indexes.
+
+    Args:
+        source_data: Parsed user_access_kb.json content.
+        output_dir: Path to the past_tickets/ output folder.
+        client: AzureOpenAI client instance.
+        model: Model deployment name.
+
+    Returns:
+        Dict with processing stats.
+    """
+    out = Path(output_dir)
+    entries = source_data.get("entries") or []
+
+    # Group processed tickets by category
+    by_category: dict[str, list[dict]] = {}
+    ok_count = 0
+    skip_count = 0
+
+    for entry in entries:
+        zid = entry.get("zendesk_id", "unknown")
+        try:
+            llm_result = _summarize_ticket(client, model, entry)
+        except Exception as e:
+            print(f"  SKIPPED #{zid}: {e}", file=sys.stderr)
+            skip_count += 1
+            continue
+        if llm_result is None:
+            print(f"  SKIPPED #{zid}: invalid LLM response", file=sys.stderr)
+            skip_count += 1
+            continue
+
+        cat = llm_result["category"]
+        by_category.setdefault(cat, []).append({
+            "zendesk_id": zid,
+            "entry": entry,
+            "llm": llm_result,
+        })
+        ok_count += 1
+        print(f"  Processed #{zid} -> {cat}", file=sys.stderr)
+
+    # Write category subfolders, ticket .md files, and per-category indexes
+    for cat_id, tickets in by_category.items():
+        cat_dir = out / cat_id
+        cat_dir.mkdir(parents=True, exist_ok=True)
+
+        for t in tickets:
+            md = _render_ticket_markdown(t["entry"], t["llm"])
+            ticket_path = cat_dir / f"ticket_{t['zendesk_id']}.md"
+            ticket_path.write_text(md, encoding="utf-8")
+
+        cat_index = _build_category_index(cat_id, tickets)
+        with open(cat_dir / "doc_index.json", "w", encoding="utf-8") as f:
+            json.dump(cat_index, f, ensure_ascii=False, indent=2)
+
+    # Write root index — wrap lists into the expected {"tickets": [...]} shape
+    root_index = _build_root_index({cat: {"tickets": tix} for cat, tix in by_category.items()})
+    with open(out / "doc_index.json", "w", encoding="utf-8") as f:
+        json.dump(root_index, f, ensure_ascii=False, indent=2)
+
+    return {"ok": ok_count, "skipped": skip_count, "categories": len(by_category)}
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Build past_tickets/ index from user_access_kb.json")
+    parser.add_argument(
+        "--source",
+        type=Path,
+        default=ROOT / "data" / "knowledge" / "periop" / "user_access_kb.json",
+        help="Path to source user_access_kb.json",
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=ROOT / "data" / "knowledge" / "periop" / "past_tickets",
+        help="Output directory for past_tickets/",
+    )
+    parser.add_argument("--dry-run", action="store_true", help="Print stats without writing files")
+    args = parser.parse_args()
+
+    from dotenv import load_dotenv
+
+    load_dotenv(ROOT / ".env")
+
+    from config import Config
+    from openai import AzureOpenAI
+
+    if not Config.NANO_API_KEY:
+        print("GPT_5_4_NANO_API_KEY not set in .env", file=sys.stderr)
+        sys.exit(1)
+
+    client = AzureOpenAI(
+        azure_endpoint=Config.AZURE_ENDPOINT,
+        api_key=Config.NANO_API_KEY,
+        api_version=Config.AZURE_API_VERSION,
+    )
+
+    with open(args.source, "r", encoding="utf-8") as f:
+        source_data = json.load(f)
+
+    print(f"Processing {len(source_data.get('entries', []))} tickets...", file=sys.stderr)
+
+    if args.dry_run:
+        print("Dry run — would process tickets to:", args.output_dir, file=sys.stderr)
+        return
+
+    stats = build_past_ticket_index(source_data, str(args.output_dir), client, Config.NANO_MODEL_NAME)
+    print(
+        f"Done: {stats['ok']} processed, {stats['skipped']} skipped, {stats['categories']} categories",
+        file=sys.stderr,
+    )
+
+
+if __name__ == "__main__":
+    main()

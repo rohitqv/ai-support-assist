@@ -164,3 +164,122 @@ def test_build_category_index_schema():
     assert "title" in index["tickets"][0]
     assert "summary" in index["tickets"][0]
     assert "symptoms" in index["tickets"][0]
+
+
+def test_build_root_index_aggregates_categories():
+    from scripts.build_past_ticket_index import _build_root_index
+
+    category_data = {
+        "password_reset": {
+            "tickets": [
+                {"llm": {"symptoms": ["can't log in", "locked out"]}},
+                {"llm": {"symptoms": ["password expired", "can't log in"]}},
+            ],
+        },
+        "access_update": {
+            "tickets": [
+                {"llm": {"symptoms": ["need access to surgeon"]}},
+            ],
+        },
+    }
+    index = _build_root_index(category_data)
+    assert len(index["categories"]) == 2
+    pr = next(c for c in index["categories"] if c["id"] == "password_reset")
+    assert pr["ticket_count"] == 2
+    # Symptoms should be deduplicated
+    assert "can't log in" in pr["symptoms"]
+    au = next(c for c in index["categories"] if c["id"] == "access_update")
+    assert au["ticket_count"] == 1
+
+
+def test_build_root_index_empty_input():
+    from scripts.build_past_ticket_index import _build_root_index
+
+    index = _build_root_index({})
+    assert index["categories"] == []
+
+
+import os
+import tempfile
+from unittest.mock import MagicMock
+
+
+def test_build_past_ticket_index_end_to_end():
+    """End-to-end: process a small KB and verify folder structure."""
+    from scripts.build_past_ticket_index import build_past_ticket_index
+
+    source = {
+        "meta": {"ticket_count_ok": 2},
+        "entries": [
+            {
+                "zendesk_id": "100",
+                "zendesk_url": "https://example.com/100",
+                "organization": "TestOrg",
+                "subject": "Can't log in",
+                "description_excerpt": "Password not working",
+                "agent_public_replies": ["Reset sent."],
+                "internal_agent_notes": [],
+                "customer_public_messages": ["Help!"],
+            },
+            {
+                "zendesk_id": "200",
+                "zendesk_url": "https://example.com/200",
+                "organization": "TestOrg",
+                "subject": "Need new user",
+                "description_excerpt": "Please set up access for John",
+                "agent_public_replies": ["Done."],
+                "internal_agent_notes": [],
+                "customer_public_messages": ["New hire."],
+            },
+        ],
+    }
+
+    mock_client = MagicMock()
+    # First call: classify ticket 100 as password_reset
+    # Second call: classify ticket 200 as user_provisioning
+    mock_client.chat.completions.create.side_effect = [
+        MagicMock(choices=[MagicMock(message=MagicMock(content=json.dumps({
+            "category": "password_reset",
+            "title": "Login Issue",
+            "summary": "User locked out.",
+            "symptoms": ["can't log in"],
+            "problem": "Password not working.",
+            "resolution_steps": ["Reset password"],
+            "key_details": [],
+            "sample_agent_response": "Reset sent.",
+        })))]),
+        MagicMock(choices=[MagicMock(message=MagicMock(content=json.dumps({
+            "category": "user_provisioning",
+            "title": "New User Setup",
+            "summary": "Set up new user.",
+            "symptoms": ["new user"],
+            "problem": "Need access for new hire.",
+            "resolution_steps": ["Created account"],
+            "key_details": [],
+            "sample_agent_response": "Done.",
+        })))]),
+    ]
+
+    with tempfile.TemporaryDirectory() as out_dir:
+        build_past_ticket_index(source, out_dir, mock_client, "nano-model")
+
+        # Root index
+        root_index_path = os.path.join(out_dir, "doc_index.json")
+        assert os.path.isfile(root_index_path)
+        root_index = json.load(open(root_index_path))
+        assert len(root_index["categories"]) == 2
+
+        # Category subfolders
+        pr_dir = os.path.join(out_dir, "password_reset")
+        assert os.path.isdir(pr_dir)
+        assert os.path.isfile(os.path.join(pr_dir, "ticket_100.md"))
+        assert os.path.isfile(os.path.join(pr_dir, "doc_index.json"))
+
+        up_dir = os.path.join(out_dir, "user_provisioning")
+        assert os.path.isdir(up_dir)
+        assert os.path.isfile(os.path.join(up_dir, "ticket_200.md"))
+
+        # Verify ticket markdown content
+        md = open(os.path.join(pr_dir, "ticket_100.md")).read()
+        assert 'zendesk_id: "100"' in md
+        assert "Login Issue" in md
