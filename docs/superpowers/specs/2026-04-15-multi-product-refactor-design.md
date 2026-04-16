@@ -65,14 +65,14 @@ ai-support-assist/
 
 ### 1. Product Registry (`backend/products/registry.py`)
 
-Maps the Zendesk ticket's "Solution" custom field to a product module.
+Maps Zendesk ticket tags to a product module. The "Solution" dropdown value (e.g., "Periop") appears as a lowercase tag on the ticket, so tag-based routing is simpler and avoids needing a custom field ID.
 
 - Maintains a mapping: `{"periop": periop_module, "inpatient": inpatient_module, "pcc": pcc_module}`
 - Exposes `resolve_product(ticket) -> (product_key, module)`:
-  - Reads the "Solution" custom field from the Zendesk ticket data
-  - Normalizes it (lowercase, strip whitespace)
-  - Looks up in the mapping
-  - Returns `None` if no match (route layer returns 400 "unknown product")
+  - Scans ticket tags for known product keywords
+  - Normalizes tags (lowercase, strip whitespace)
+  - Returns the first matching product module
+  - Returns `None` if no match (ticket_service returns "unknown_product" status)
 
 ### 2. Response Contract
 

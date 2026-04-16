@@ -31,11 +31,6 @@ class Config:
     # Base directory for per-product knowledge files
     KNOWLEDGE_BASE_DIR = str(_BASE_DIR / "data" / "knowledge")
 
-    # Zendesk numeric custom field id for the "Solution" dropdown (required for product routing).
-    # Admin → Objects and rules → Tickets → Fields → open "Solution" → id appears in the URL
-    # (e.g. .../ticket_fields/36001234567890) or via the Ticket Fields API.
-    ZENDESK_SOLUTION_FIELD_ID = os.getenv("ZENDESK_SOLUTION_FIELD_ID")
-
     # Per-client metadata (display name, EHR, access_managed_by: qventus vs client).
     CLIENTS_JSON_PATH = os.getenv(
         "CLIENTS_JSON_PATH",

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from backend.products.registry import COMING_SOON_RESPONSE
+from backend.products.registry import coming_soon_response
 
 
 def handle_ticket(ticket: dict, client_info: dict | None, conn) -> dict:
     """Handle an Inpatient ticket. Not yet implemented."""
-    return COMING_SOON_RESPONSE("inpatient")
+    return coming_soon_response("inpatient")

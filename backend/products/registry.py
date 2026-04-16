@@ -53,7 +53,7 @@ def resolve_product(ticket: dict) -> tuple[str, Any] | None:
     return None
 
 
-def COMING_SOON_RESPONSE(product: str) -> dict:
+def coming_soon_response(product: str) -> dict:
     """Standard response for products not yet implemented."""
     return {
         "status": "coming_soon",

@@ -1,5 +1,5 @@
 import pytest
-from backend.products.registry import resolve_product, COMING_SOON_RESPONSE
+from backend.products.registry import resolve_product, coming_soon_response
 
 
 def test_resolve_periop():
@@ -36,7 +36,7 @@ def test_resolve_case_insensitive():
 
 
 def test_coming_soon_response_shape():
-    resp = COMING_SOON_RESPONSE("inpatient")
+    resp = coming_soon_response("inpatient")
     assert resp["status"] == "coming_soon"
     assert resp["product"] == "inpatient"
     assert resp["classification"] is None
