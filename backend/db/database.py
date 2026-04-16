@@ -46,10 +46,10 @@ def upsert_ticket(conn, ticket):
     conn.commit()
 
 
-def update_ticket_classification(conn, zendesk_id, tier, issue_type, summary):
+def update_ticket_classification(conn, zendesk_id, tier, issue_type, summary, category=None):
     conn.execute(
-        "UPDATE tickets SET tier=?, issue_type=?, summary=? WHERE zendesk_id=?",
-        (tier, issue_type, summary, zendesk_id),
+        "UPDATE tickets SET tier=?, issue_type=?, summary=?, category=? WHERE zendesk_id=?",
+        (tier, issue_type, summary, category, zendesk_id),
     )
     conn.commit()
 
@@ -81,23 +81,47 @@ def get_ai_response(conn, ticket_id, product=None):
     return dict(row) if row else None
 
 
-def save_ai_response(conn, ticket_id, drafted_response, suggested_steps, product=None):
+def save_ai_response(conn, ticket_id, drafted_response, suggested_steps, product=None, required_info=None):
     conn.execute(
-        "INSERT INTO ai_responses (ticket_id, product, drafted_response, suggested_steps) VALUES (?, ?, ?, ?)",
-        (ticket_id, product, drafted_response, suggested_steps),
+        "INSERT INTO ai_responses (ticket_id, product, drafted_response, suggested_steps, required_info) VALUES (?, ?, ?, ?, ?)",
+        (ticket_id, product, drafted_response, suggested_steps, required_info),
     )
     conn.commit()
 
 
-def clear_ai_responses(conn):
-    """Remove all cached LLM drafts so the next view regenerates with current prompts/playbook."""
-    cur = conn.execute("DELETE FROM ai_responses")
+def clear_ai_responses(conn, product=None):
+    """Remove cached LLM drafts. If ``product`` is set, only that product's rows are deleted."""
+    if product is not None:
+        cur = conn.execute("DELETE FROM ai_responses WHERE product = ?", (product,))
+    else:
+        cur = conn.execute("DELETE FROM ai_responses")
     conn.commit()
     return cur.rowcount
 
 
-def clear_ai_response_for_ticket(conn, ticket_id):
-    """Remove cached AI response for a single ticket so it regenerates on next view."""
-    cur = conn.execute("DELETE FROM ai_responses WHERE ticket_id = ?", (ticket_id,))
+def clear_ai_response_for_ticket(conn, ticket_id, product=None):
+    """Remove cached AI response for a ticket; optionally scoped to one product."""
+    if product is not None:
+        cur = conn.execute(
+            "DELETE FROM ai_responses WHERE ticket_id = ? AND product = ?",
+            (ticket_id, product),
+        )
+    else:
+        cur = conn.execute("DELETE FROM ai_responses WHERE ticket_id = ?", (ticket_id,))
     conn.commit()
     return cur.rowcount
+
+
+def migrate_db(conn):
+    """Add columns introduced after initial schema. Safe to call repeatedly."""
+    cur = conn.execute("PRAGMA table_info(tickets)")
+    ticket_cols = {row[1] for row in cur.fetchall()}
+    if "category" not in ticket_cols:
+        conn.execute("ALTER TABLE tickets ADD COLUMN category TEXT")
+
+    cur = conn.execute("PRAGMA table_info(ai_responses)")
+    ai_cols = {row[1] for row in cur.fetchall()}
+    if "required_info" not in ai_cols:
+        conn.execute("ALTER TABLE ai_responses ADD COLUMN required_info TEXT")
+
+    conn.commit()

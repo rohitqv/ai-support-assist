@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS tickets (
     description TEXT,
     organization TEXT,
     status TEXT,
+    category TEXT,
     tier INTEGER,
     issue_type TEXT,
     summary TEXT,
@@ -21,5 +22,6 @@ CREATE TABLE IF NOT EXISTS ai_responses (
     product TEXT,
     drafted_response TEXT NOT NULL,
     suggested_steps TEXT,
+    required_info TEXT,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
