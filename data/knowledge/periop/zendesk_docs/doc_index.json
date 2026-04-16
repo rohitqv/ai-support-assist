@@ -1,0 +1,278 @@
+{
+  "schema_version": 2,
+  "built_at": "2026-04-16T20:21:10Z",
+  "model_used": "gpt-5-ces",
+  "articles": [
+    {
+      "id": "activity_center_automation_errors",
+      "file": "activity_center_automation_errors.md",
+      "title": "Periop Activity Center: Case Approval Automation Error (Surgeon/Location)",
+      "summary": "Guidance for resolving approval failures in Periop Activity Center when an automation error states a surgeon and location are not valid for the selected procedure. Covers Tier 1 intake and escalation and Tier 2 validation of CPT/location authorization and surgeon mapping (with Northwestern/NM contacts). Consult this when users see \"Unable to save surgical panel\" or similar during case approval.",
+      "symptoms": [
+        "I can’t approve the case in Activity Center",
+        "Getting “Unable to save surgical panel” when approving",
+        "It says the surgeon and location are not valid for this procedure",
+        "An Automation Error pops up when I try to approve an existing case",
+        "Approve button fails and won’t save the case",
+        "Error shows NOT VALID (or OT VALID) for the procedure",
+        "Scheduler cannot change or approve the case due to an authorization error"
+      ],
+      "categories": [
+        "activity_center",
+        "writebacks"
+      ],
+      "char_count": 3813
+    },
+    {
+      "id": "anytime_block_release_surgeon_block_time_not_visible",
+      "file": "anytime_block_release_surgeon_block_time_not_visible.md",
+      "title": "Anytime Block Release: Surgeon Block Time Not Visible to Schedulers",
+      "summary": "This runbook covers how to resolve cases where clinic schedulers cannot see a surgeon’s block time in the Anytime Block Release (Block Release tab), even though open time appears in TimeFinder. It guides Tier 1 through verifying scheduler-to-surgeon and group mappings and FCFS settings, and Tier 2 through validating block data, clarifying surgeon vs group blocks, reproducing with a test account, and mapping migration checks. Consult this when users report missing surgeon or group blocks in the ABR dropdown.",
+      "symptoms": [
+        "I can’t see Dr. [Name]’s block time in the Block Release tab",
+        "Anytime Block Release isn’t showing our surgeon’s blocks",
+        "I only see open time in TimeFinder, but no blocks to release",
+        "The surgeon or group doesn’t show up in the Block Release dropdown",
+        "Our group block times are missing for scheduling",
+        "The Block Release tab is empty/blank for this surgeon",
+        "I used to see the surgeon’s block, but it’s gone now"
+      ],
+      "categories": [
+        "user_access",
+        "timefinder",
+        "anytime_block_release"
+      ],
+      "char_count": 3789
+    },
+    {
+      "id": "ato_surgeons_ato_marketing_configuration",
+      "file": "ato_surgeons_ato_marketing_configuration.md",
+      "title": "Periop: Enable ATO Marketing for Surgeons (Mapping & Schedulers)",
+      "summary": "This guide shows Tier 1 how to map a surgeon in ATC and enable the 'eligible for ATO marketing' flag so surgeons and their schedulers receive Available Time Outreach emails. Consult this when setting up a new surgeon, updating scheduler mappings, or when users report not receiving ATO nudges.",
+      "symptoms": [
+        "My surgeon isn’t getting Available Time emails",
+        "Our scheduler isn’t receiving ATO reminders for Dr. Smith",
+        "Please set up this surgeon to get ATO marketing emails",
+        "ATO nudges stopped going out for our surgeon",
+        "How do we link a scheduler to a surgeon for ATO emails?",
+        "I can’t find or set the ATO marketing option for a surgeon",
+        "Surgeon and scheduler are not receiving time availability notifications"
+      ],
+      "categories": [
+        "ato",
+        "periop",
+        "email_nudges"
+      ],
+      "char_count": 1525
+    },
+    {
+      "id": "email_nudges_not_receiving_ato_br_tf",
+      "file": "email_nudges_not_receiving_ato_br_tf.md",
+      "title": "Periop Email Nudges: Not Receiving ATO, BR, or TF",
+      "summary": "This doc guides support on investigating reports that users aren’t receiving Periop nudges for Available Time Outreach (ATO), Block Release (BR), or Timefinder (TF). It covers prerequisites like surgeon–scheduler mappings, nudge groups, and notification mappings, plus Tier 1 checks for group membership and opt-outs and legacy Decision Module troubleshooting. Use this when a user or scheduler reports missing ATO/BR/TF notifications (email or in-app).",
+      "symptoms": [
+        "I’m not getting ATO emails",
+        "I stopped receiving Block Release notifications",
+        "Timefinder requests aren’t showing up for me",
+        "Our schedulers aren’t getting the ATO outreach messages",
+        "I used to get BR/TF nudges and now they’re gone",
+        "Only some people in our group get the ATO notices",
+        "I opted in but still don’t receive any nudges",
+        "I’m not seeing any Periop notifications in my inbox or app"
+      ],
+      "categories": [
+        "ato",
+        "email_nudges",
+        "timefinder",
+        "anytime_block_release"
+      ],
+      "char_count": 5650
+    },
+    {
+      "id": "insights_northwestern_surgeon_insights_service_line_hardcoding",
+      "file": "insights_northwestern_surgeon_insights_service_line_hardcoding.md",
+      "title": "Northwestern: Service Line Insights Access & Surgeon Mapping Runbook",
+      "summary": "This runbook guides support on provisioning and troubleshooting access to Northwestern’s Periop Service Line Insights, including surgeon/user linkage in ATC, hospital authorized locations, scheduler-to-surgeon mapping, and PA hardcoding via Jira. Consult this when lead schedulers or OR leaders can’t see Service Line Insights, need their access mirrored, or post-deployment mappings still look wrong and require verification or escalation.",
+      "symptoms": [
+        "I can't see the Service Line Insights report.",
+        "Please mirror my access to match my colleague.",
+        "I'm only seeing the wrong hospital or facility in the report.",
+        "My surgeons or service lines are missing from the report.",
+        "I'm a lead scheduler/OR leader and need access to Service Line Insights.",
+        "I used to have access to the report, but it's gone.",
+        "The report shows the wrong service line for me.",
+        "Can you add me to the right group for the Insights report?"
+      ],
+      "categories": [
+        "user_access",
+        "insights"
+      ],
+      "char_count": 4065
+    },
+    {
+      "id": "internal_timefinder_surgeon_authorized_locations",
+      "file": "internal_timefinder_surgeon_authorized_locations.md",
+      "title": "TimeFinder: Troubleshoot Missing/Incorrect Surgeon Authorized Locations",
+      "summary": "This runbook explains how surgeon authorized locations appear in TimeFinder from two sources: recent case history (or_cases) and explicit EHR configuration exports (or_ehr_surgeon_info), and how different client stacks may use one or both. It provides Tier 1 steps in ATC to verify the surgeon’s locations and Tier 2 guidance to query data and resolve gaps with OR Scheduling or client IT. Consult this when users report a surgeon’s hospital/location is missing or the locations list doesn’t match expectations (e.g., “Hospital Not Available”).",
+      "symptoms": [
+        "I can't find Dr. [Name]'s hospital in TimeFinder",
+        "Hospital not available for this surgeon",
+        "Dr. [Name] is missing from the locations filter",
+        "Authorized locations for this surgeon look wrong",
+        "The facility I need isn't showing when I search for the surgeon",
+        "New surgeon has no locations in TimeFinder",
+        "Locations in TimeFinder don't match our EHR/credentialing",
+        "Surgeon can't schedule at [facility] because it doesn't appear"
+      ],
+      "categories": [
+        "timefinder"
+      ],
+      "char_count": 5336
+    },
+    {
+      "id": "password_reset_investigation",
+      "file": "password_reset_investigation.md",
+      "title": "Password Reset & Login Troubleshooting Guide (Okta)",
+      "summary": "This document guides support agents through investigating login failures, password resets, and locked accounts in Okta. Use it when a ticket involves access issues, reset emails, activation problems, or uncertainty about the correct org-specific login URL.",
+      "symptoms": [
+        "I can’t log in to my account",
+        "My account is locked",
+        "The password reset link expired",
+        "I never got the activation email",
+        "I’m not receiving the reset email (I checked spam)",
+        "It says my email isn’t recognized",
+        "What’s the correct login URL for my hospital/organization?"
+      ],
+      "categories": [
+        "user_access"
+      ],
+      "char_count": 624
+    },
+    {
+      "id": "timefinder_case_duration_case_length_estimation",
+      "file": "timefinder_case_duration_case_length_estimation.md",
+      "title": "TimeFinder: Case Duration / Case Length Estimation",
+      "summary": "Explains how TimeFinder estimates surgery duration using a data science model based on wheels-in/wheels-out historical data, updated weekly. Covers why duration may show 0 minutes, why suggestions change, CPT-based lookup, and when to escalate inaccurate estimates to CES. Consult this when users question suggested case durations or report unexpected time estimates.",
+      "symptoms": [
+        "The suggested surgery time looks wrong",
+        "Case duration shows 0 minutes",
+        "Why did the estimated case length change",
+        "Duration suggestion doesn't match what we usually see",
+        "The system is overestimating or underestimating case time",
+        "How does TimeFinder calculate case duration",
+        "Case length not updating after we changed the procedure",
+        "Surgeon-procedure duration seems inaccurate"
+      ],
+      "categories": [
+        "timefinder"
+      ],
+      "char_count": 3146
+    },
+    {
+      "id": "timefinder_missing_cpt_codes_or_changing_cpt_codes",
+      "file": "timefinder_missing_cpt_codes_or_changing_cpt_codes.md",
+      "title": "TimeFinder: Missing or Incorrect CPT/Procedure Codes (NM Periop)",
+      "summary": "This runbook covers how to investigate and resolve missing or incorrect CPT/procedure codes in TimeFinder scheduling flows when the issue stems from the master procedure list (not clinical authorization). It guides Tier 1 on confirmation and routing, and Tier 2 on checking the NM daily procedure feed (e.g., or_ehr_procedure_list) and coordinating updates with Central OR Scheduling. Consult this when a CPT code or procedure name can’t be found, appears wrong, or a slot request fails due to CPT/procedure data.",
+      "symptoms": [
+        "I can’t find the CPT code I need in TimeFinder",
+        "The procedure name looks wrong in the scheduler",
+        "Surgeons can’t book this case because the CPT isn’t recognized",
+        "Scheduling request failed due to missing procedure/CPT",
+        "CPT code changed but the system still shows the old one",
+        "The drop-down doesn’t have the right procedure for this CPT",
+        "Procedure is mapped to the wrong CPT in the scheduler"
+      ],
+      "categories": [
+        "periop",
+        "activity_center",
+        "timefinder"
+      ],
+      "char_count": 2505
+    },
+    {
+      "id": "timefinder_sticky_notes_block_comments_holds_keywords",
+      "file": "timefinder_sticky_notes_block_comments_holds_keywords.md",
+      "title": "TimeFinder: Sticky Notes, Block Comments, Holds & Visibility Rules",
+      "summary": "Explains how Epic sticky notes, Cerner ad‑hoc blocks, and block comments affect block and open time visibility in TimeFinder, and when they do or do not impact staffed utilization. Includes site-specific keyword logic (e.g., Northwestern) and mapping (e.g., HonorHealth) plus guidance on when to escalate. Use this when users report missing or unexpectedly visible time, confusing block ownership display, or utilization not changing after adding notes.",
+      "symptoms": [
+        "My block isn’t showing in TimeFinder for this room and time",
+        "Open time disappeared after we added a note/hold",
+        "We added a sticky note but the time still counts toward utilization",
+        "Why does this block show as assigned to Dr. Smith only on some weeks?",
+        "The block shows as striped/grouped instead of solid for my surgeon",
+        "We put ‘Closed’/‘ADD-ON’ in a note but it didn’t hide the time",
+        "A one-off block we added is hiding the usual open slots",
+        "Others can still see and book time we meant to hold"
+      ],
+      "categories": [
+        "periop",
+        "utilization_metrics",
+        "timefinder"
+      ],
+      "char_count": 5735
+    },
+    {
+      "id": "timefinder_surgeon_not_visible",
+      "file": "timefinder_surgeon_not_visible.md",
+      "title": "TimeFinder: Surgeon Not Visible in Drop-down (First Case Scheduling)",
+      "summary": "This runbook explains how to troubleshoot when a surgeon’s name is missing from the TimeFinder drop-down, especially for first-case scheduling. It covers quick ATC checks (user group roles and hidden surgeons), data-feed driven visibility, 365-day inactivity rules, and EHR configuration requirements (e.g., Cerner Surgical Provider), with guidance for Snowflake/Databricks queries and escalations. Use this when schedulers or surgeons report they can’t find a surgeon in TimeFinder or a surgeon has disappeared after a period of inactivity.",
+      "symptoms": [
+        "I can’t find the surgeon in TimeFinder",
+        "The surgeon’s name isn’t showing in the drop-down",
+        "Doctor is missing when I try to schedule their first case",
+        "The surgeon used to be there but disappeared",
+        "New surgeon isn’t listed in TimeFinder",
+        "Surgeon is in the EHR but not available in Qventus",
+        "Can’t select the surgeon to schedule a case",
+        "Why is this surgeon hidden or not appearing in the list?"
+      ],
+      "categories": [
+        "user_access",
+        "timefinder"
+      ],
+      "char_count": 7554
+    },
+    {
+      "id": "timefinder_tips_showing_more_time",
+      "file": "timefinder_tips_showing_more_time.md",
+      "title": "TimeFinder: Show More OR Time and Avoid 'No Results'",
+      "summary": "This guide explains why TimeFinder may not show expected OR slots and how filters like service line, robotic capability, and room/procedure compatibility can hide results. It provides a step-by-step, broad-visibility search setup (including 0-minute duration and unchecking surgeon conflict filters) and notes when to use the Waitlist. Support agents should consult this when users report missing block or open time or see 'no results' while booking surgery in TimeFinder.",
+      "symptoms": [
+        "TimeFinder shows no results when I search for surgery time",
+        "I can't find any open OR times for my surgeon",
+        "The surgeon's block time isn't showing up",
+        "Robotic cases don't show any available rooms",
+        "Only a few slots appear, but I know there should be more",
+        "The OR room I need never shows for this procedure",
+        "Everything is greyed out or unavailable",
+        "I can't see block time more than a couple months out"
+      ],
+      "categories": [
+        "timefinder"
+      ],
+      "char_count": 3608
+    },
+    {
+      "id": "writebacks_failure_monitor_cerner_procedure_writebacks",
+      "file": "writebacks_failure_monitor_cerner_procedure_writebacks.md",
+      "title": "Cerner writebacks: Banner stuck automation, Jackson auto-release config",
+      "summary": "This runbook covers high-priority troubleshooting for Cerner procedure writebacks when Timefinder requests at Banner stay in “Automation in Progress” for over 24 hours, often due to a dropped VPN/interface. It also documents a Jackson scenario where block release writebacks fail because block owners lack Cerner auto-release settings. Consult this when writebacks aren’t reflected in Cerner despite no visible errors, requests are stalled, or specific blocks (e.g., ENT/PED, NRS) aren’t releasing as expected.",
+      "symptoms": [
+        "Requests sit in Automation in Progress for over a day and never finish",
+        "Timefinder shows releases, but Cerner still shows the block",
+        "No error shown, but nothing is updating back to Cerner",
+        "Procedure changes aren’t syncing back to Cerner",
+        "Block release not reflected for ENT/PED or NRS blocks",
+        "Blocks aren’t auto-releasing as expected in Cerner",
+        "Some slot names never open up in Cerner even after release in Qventus"
+      ],
+      "categories": [
+        "anytime_block_release",
+        "activity_center",
+        "timefinder",
+        "writebacks"
+      ],
+      "char_count": 3205
+    }
+  ]
+}

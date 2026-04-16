@@ -86,7 +86,7 @@ def build_index(docs_dir: str, client, model: str) -> dict:
     articles = []
 
     for fp in sorted(p.iterdir()):
-        if fp.suffix.lower() != ".md":
+        if fp.suffix.lower() != ".md" or fp.name.lower() == "readme.md":
             continue
         try:
             raw = fp.read_text(encoding="utf-8").strip()
@@ -99,7 +99,11 @@ def build_index(docs_dir: str, client, model: str) -> dict:
         if not body:
             continue
 
-        llm_result = _summarize_doc(client, model, body)
+        try:
+            llm_result = _summarize_doc(client, model, body)
+        except Exception as e:
+            print(f"  SKIPPED: {fp.name} — {e}", file=sys.stderr)
+            continue
 
         # Merge frontmatter category into LLM-generated categories
         categories = list(set(llm_result.get("categories") or []))
