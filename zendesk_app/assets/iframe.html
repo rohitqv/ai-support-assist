@@ -84,6 +84,43 @@
     .badge-tier2 { background: #fff5e1; color: #ad5e18; border: 1px solid #e4c18a; }
     .badge-type { background: #f5f5f5; color: #49545c; border: 1px solid #d8dcde; }
 
+    /* Required info checklist */
+    .req-info-list {
+      list-style: none;
+      padding: 0;
+      margin: 4px 0 0 0;
+      font-size: 12px;
+    }
+    .req-info-list li {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      padding: 2px 0;
+      line-height: 1.4;
+    }
+    .req-icon {
+      flex-shrink: 0;
+      font-size: 11px;
+      width: 14px;
+      text-align: center;
+    }
+    .req-icon.present { color: #038153; }
+    .req-icon.missing { color: #cc3340; }
+    .req-field {
+      color: #49545c;
+      min-width: 80px;
+      font-weight: 600;
+      font-size: 11px;
+    }
+    .req-value {
+      color: #2f3941;
+      font-size: 12px;
+    }
+    .req-value.missing {
+      color: #87929d;
+      font-style: italic;
+    }
+
     /* Copy button */
     .section-header {
       display: flex;
@@ -240,7 +277,7 @@
         return;
       }
 
-      // Classification badges
+      // Classification — tier + issue type badges
       if (t.tier != null || t.issue_type) {
         var sec = document.createElement("div");
         sec.className = "section";
@@ -264,6 +301,39 @@
         }
         sec.appendChild(row);
         root.appendChild(sec);
+      }
+
+      // Required Info checklist
+      var reqInfo = ai.required_info || {};
+      var reqKeys = Object.keys(reqInfo);
+      if (reqKeys.length > 0) {
+        var riSec = document.createElement("div");
+        riSec.className = "section";
+        var riLabel = document.createElement("div");
+        riLabel.className = "section-label";
+        riLabel.textContent = "Required Info";
+        riSec.appendChild(riLabel);
+        var ul = document.createElement("ul");
+        ul.className = "req-info-list";
+        reqKeys.forEach(function (key) {
+          var info = reqInfo[key];
+          var li = document.createElement("li");
+          var icon = document.createElement("span");
+          icon.className = "req-icon " + (info.present ? "present" : "missing");
+          icon.textContent = info.present ? "\u2713" : "\u2717";
+          li.appendChild(icon);
+          var field = document.createElement("span");
+          field.className = "req-field";
+          field.textContent = key;
+          li.appendChild(field);
+          var val = document.createElement("span");
+          val.className = "req-value" + (info.present ? "" : " missing");
+          val.textContent = info.present ? (info.value || "\u2713") : "Missing";
+          li.appendChild(val);
+          ul.appendChild(li);
+        });
+        riSec.appendChild(ul);
+        root.appendChild(riSec);
       }
 
       // Summary
