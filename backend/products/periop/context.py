@@ -510,12 +510,21 @@ def _relevant_kb_context(
 
 
 class PeriopContextProvider(BaseContextProvider):
-    """Keyword-search context provider for the Periop product."""
+    """Context provider for the Periop product with optional LLM-driven doc retrieval."""
 
-    def __init__(self, kb_path: str, playbook_path: str, docs_path: str | None = None) -> None:
+    def __init__(
+        self,
+        kb_path: str,
+        playbook_path: str,
+        docs_path: str | None = None,
+        nano_client=None,
+        nano_model: str = "gpt-5.4-nano",
+    ) -> None:
         self.kb_path = kb_path
         self.playbook_path = playbook_path
         self.docs_path = docs_path
+        self.nano_client = nano_client
+        self.nano_model = nano_model
 
     def get_context(
         self,
@@ -525,9 +534,23 @@ class PeriopContextProvider(BaseContextProvider):
     ) -> dict:
         """Return relevant KB context, playbook, investigation docs, and KB references for LLM prompts."""
         relevant_text, kb_references = _relevant_kb_context(ticket_text, organization, self.kb_path)
+
+        if self.nano_client:
+            investigation_docs = _retrieve_relevant_docs(
+                self.docs_path,
+                ticket_text=ticket_text,
+                ticket=ticket,
+                nano_client=self.nano_client,
+                nano_model=self.nano_model,
+            )
+        else:
+            investigation_docs = _load_investigation_docs(
+                self.docs_path, ticket=ticket, ticket_text=ticket_text
+            )
+
         return {
             "relevant_tickets": relevant_text,
             "playbook": _playbook_prompt_section(self.playbook_path),
-            "investigation_docs": _load_investigation_docs(self.docs_path, ticket=ticket, ticket_text=ticket_text),
+            "investigation_docs": investigation_docs,
             "kb_references": kb_references,
         }

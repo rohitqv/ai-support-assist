@@ -9,6 +9,8 @@ from backend.products.periop.context import PeriopContextProvider
 from backend.shared.responder import ResponseDrafter
 from config import Config
 
+from openai import AzureOpenAI
+
 _PROMPTS_DIR = os.path.join(os.path.dirname(__file__), "prompts")
 
 
@@ -28,11 +30,25 @@ def _get_responder() -> ResponseDrafter:
     )
 
 
+def _get_nano_client():
+    """Create AzureOpenAI client for nano model, or None if not configured."""
+    if not Config.NANO_API_KEY:
+        return None
+    return AzureOpenAI(
+        azure_endpoint=Config.AZURE_ENDPOINT,
+        api_key=Config.NANO_API_KEY,
+        api_version=Config.AZURE_API_VERSION,
+    )
+
+
 def _get_context_provider() -> PeriopContextProvider:
     kb_dir = os.path.join(Config.KNOWLEDGE_BASE_DIR, "periop")
     return PeriopContextProvider(
         kb_path=os.path.join(kb_dir, "user_access_kb.json"),
         playbook_path=os.path.join(kb_dir, "user_access_ai_playbook.json"),
+        docs_path=os.path.join(kb_dir, "zendesk_docs"),
+        nano_client=_get_nano_client(),
+        nano_model=Config.NANO_MODEL_NAME,
     )
 
 
@@ -70,7 +86,11 @@ def handle_ticket(ticket: dict, client_info: dict[str, Any] | None, conn) -> dic
             c.get("body", "") for c in (ticket.get("comments") or [])[:3]
         ),
     ])
-    context = context_provider.get_context(ticket_text, organization=ticket.get("organization"))
+    context = context_provider.get_context(
+        ticket_text,
+        organization=ticket.get("organization"),
+        ticket=ticket,
+    )
 
     # Build system prompt
     prompt_template = _load_prompt()
@@ -83,6 +103,8 @@ def handle_ticket(ticket: dict, client_info: dict[str, Any] | None, conn) -> dic
     )
     if context["playbook"]:
         system_prompt += "\n\n" + context["playbook"]
+    if context["investigation_docs"]:
+        system_prompt += "\n\n" + context["investigation_docs"]
 
     # Build context block for user message
     context_block = ""
@@ -105,4 +127,5 @@ def handle_ticket(ticket: dict, client_info: dict[str, Any] | None, conn) -> dic
         "required_info": result.get("required_info", {}),
         "drafted_response": result.get("drafted_response", ""),
         "suggested_steps": result.get("suggested_steps", []),
+        "reference_tickets": context.get("kb_references", []),
     }

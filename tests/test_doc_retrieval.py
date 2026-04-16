@@ -189,3 +189,60 @@ def test_retrieve_relevant_docs_falls_back_when_no_index(doc_index_dir):
     assert "Password Reset" in result
     # nano should NOT have been called
     mock_client.chat.completions.create.assert_not_called()
+
+
+def test_context_provider_uses_nano_retrieval(doc_index_dir):
+    """PeriopContextProvider.get_context() should use nano retrieval when configured."""
+    from backend.products.periop.context import PeriopContextProvider
+
+    mock_client = MagicMock()
+    mock_client.chat.completions.create.return_value.choices = [
+        MagicMock(message=MagicMock(content='{"relevant_doc_ids": ["password_reset"]}'))
+    ]
+
+    # Create minimal KB and playbook files
+    kb = {"meta": {}, "entries": []}
+    kb_path = os.path.join(doc_index_dir, "kb.json")
+    with open(kb_path, "w") as f:
+        json.dump(kb, f)
+    pb = {"meta": {"title": "t"}, "issue_types": []}
+    pb_path = os.path.join(doc_index_dir, "pb.json")
+    with open(pb_path, "w") as f:
+        json.dump(pb, f)
+
+    provider = PeriopContextProvider(
+        kb_path=kb_path,
+        playbook_path=pb_path,
+        docs_path=doc_index_dir,
+        nano_client=mock_client,
+        nano_model="gpt-5.4-nano",
+    )
+    ctx = provider.get_context("locked out of my account", organization="TestOrg")
+
+    assert "Password Reset" in ctx["investigation_docs"]
+    mock_client.chat.completions.create.assert_called_once()
+
+
+def test_context_provider_without_nano_uses_legacy(doc_index_dir):
+    """When nano_client is None, fall back to legacy keyword matching."""
+    from backend.products.periop.context import PeriopContextProvider
+
+    kb = {"meta": {}, "entries": []}
+    kb_path = os.path.join(doc_index_dir, "kb.json")
+    with open(kb_path, "w") as f:
+        json.dump(kb, f)
+    pb = {"meta": {"title": "t"}, "issue_types": []}
+    pb_path = os.path.join(doc_index_dir, "pb.json")
+    with open(pb_path, "w") as f:
+        json.dump(pb, f)
+
+    provider = PeriopContextProvider(
+        kb_path=kb_path,
+        playbook_path=pb_path,
+        docs_path=doc_index_dir,
+    )
+    ctx = provider.get_context("anything", organization="TestOrg")
+
+    # Legacy path loads all docs without frontmatter gating (scope=always)
+    assert "Password Reset" in ctx["investigation_docs"]
+    assert "Case Duration" in ctx["investigation_docs"]
