@@ -11,7 +11,21 @@ from config import Config
 
 from openai import AzureOpenAI
 
+import re
+
 _PROMPTS_DIR = os.path.join(os.path.dirname(__file__), "prompts")
+
+# LLM image summaries matching these patterns are non-informational and should be excluded
+_NON_CONTENT_IMAGE_RE = re.compile(
+    r'\b(logo|branding|signature|avatar|icon|banner|header image|footer image|'
+    r'email signature|company logo|organization logo|decorative|placeholder)\b',
+    re.IGNORECASE,
+)
+
+
+def _filter_non_content_images(summaries: list[str]) -> list[str]:
+    """Remove image summaries the LLM identified as logos, signatures, or other non-content images."""
+    return [s for s in summaries if not _NON_CONTENT_IMAGE_RE.search(s)]
 
 
 def _load_prompt() -> str:
@@ -119,6 +133,7 @@ def handle_ticket(ticket: dict, client_info: dict[str, Any] | None, conn) -> dic
     result = responder.draft_response(ticket, system_prompt, context_block=context_block)
 
     images = ticket.get("images") or []
+    image_summaries = _filter_non_content_images(result.get("image_summaries", []))
     return {
         "status": "ok",
         "product": "periop",
@@ -132,6 +147,6 @@ def handle_ticket(ticket: dict, client_info: dict[str, Any] | None, conn) -> dic
         "drafted_response": result.get("drafted_response", ""),
         "suggested_steps": result.get("suggested_steps", []),
         "reference_tickets": context.get("kb_references", []),
-        "images_detected": len(images),
-        "image_summaries": result.get("image_summaries", []),
+        "images_detected": len(image_summaries),
+        "image_summaries": image_summaries,
     }

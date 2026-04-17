@@ -22,10 +22,23 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 8px;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #e9ebed;
     }
     .header .subtitle {
       margin-bottom: 0;
+    }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .last-analyzed {
+      font-size: 10px;
+      color: #87929d;
+      white-space: nowrap;
     }
     .btn-refresh {
       display: inline-flex;
@@ -89,36 +102,35 @@
     .badge-type { background: #f5f5f5; color: #49545c; border: 1px solid #d8dcde; }
 
     /* Required info checklist */
-    .req-info-list {
-      list-style: none;
-      padding: 0;
-      margin: 4px 0 0 0;
+    .req-info-table {
+      width: 100%;
+      border-collapse: collapse;
       font-size: 12px;
+      margin-top: 4px;
     }
-    .req-info-list li {
-      display: flex;
-      align-items: baseline;
-      gap: 6px;
-      padding: 2px 0;
+    .req-info-table td {
+      padding: 5px 6px;
+      border-bottom: 1px solid #f0f1f2;
+      vertical-align: top;
       line-height: 1.4;
     }
-    .req-icon {
-      flex-shrink: 0;
-      font-size: 11px;
-      width: 14px;
+    .req-info-table tr:last-child td { border-bottom: none; }
+    .req-info-table .req-icon {
+      width: 18px;
       text-align: center;
+      font-size: 11px;
     }
     .req-icon.present { color: #038153; }
     .req-icon.missing { color: #cc3340; }
-    .req-field {
+    .req-info-table .req-field {
       color: #49545c;
-      min-width: 80px;
       font-weight: 600;
       font-size: 11px;
+      padding-right: 10px;
     }
-    .req-value {
+    .req-info-table .req-value {
       color: #2f3941;
-      font-size: 12px;
+      word-break: break-word;
     }
     .req-value.missing {
       color: #87929d;
@@ -262,9 +274,12 @@
 <body>
   <div class="header">
     <div class="subtitle" id="subtitle">Loading ticket...</div>
-    <button class="btn-refresh" id="refreshBtn" title="Regenerate AI analysis" disabled>
-      &#x21bb; Refresh
-    </button>
+    <div class="header-right">
+      <span class="last-analyzed" id="lastAnalyzed"></span>
+      <button class="btn-refresh" id="refreshBtn" title="Regenerate AI analysis" disabled>
+        &#x21bb; Refresh
+      </button>
+    </div>
   </div>
   <div id="root"></div>
 
@@ -284,8 +299,25 @@
       return el;
     }
 
+    function formatTimestamp(ts) {
+      if (!ts) return "";
+      var d = new Date(ts.indexOf("T") === -1 ? ts.replace(" ", "T") + "Z" : ts);
+      if (isNaN(d.getTime())) return "";
+      return d.toLocaleString(undefined, {
+        month: "short", day: "numeric",
+        hour: "numeric", minute: "2-digit"
+      });
+    }
+
+    function setLastAnalyzed(ts) {
+      var el = document.getElementById("lastAnalyzed");
+      var formatted = formatTimestamp(ts);
+      el.textContent = formatted ? "Last analyzed: " + formatted : "";
+    }
+
     function showLoading(message) {
       var root = clearRoot();
+      document.getElementById("lastAnalyzed").textContent = "";
       var wrapper = document.createElement("div");
       wrapper.className = "loading";
       var spin = document.createElement("div");
@@ -307,6 +339,7 @@
       div.appendChild(btn);
       root.appendChild(div);
       document.getElementById("subtitle").textContent = "";
+      document.getElementById("lastAnalyzed").textContent = "";
     }
 
     function renderTicket(data) {
@@ -319,6 +352,7 @@
       var parts = ["Ticket #" + String(t.zendesk_id || "")];
       if (t.organization) parts.push(t.organization);
       sub.textContent = parts.join(" \u00b7 ");
+      setLastAnalyzed(ai.generated_at);
 
       var root = clearRoot();
 
@@ -402,27 +436,29 @@
         riLabel.className = "section-label";
         riLabel.textContent = "Required Info";
         riSec.appendChild(riLabel);
-        var ul = document.createElement("ul");
-        ul.className = "req-info-list";
+        var table = document.createElement("table");
+        table.className = "req-info-table";
+        var tbody = document.createElement("tbody");
         reqKeys.forEach(function (key) {
           var info = reqInfo[key];
           if (!info || typeof info !== "object") return;
-          var li = document.createElement("li");
-          var icon = document.createElement("span");
-          icon.className = "req-icon " + (info.present ? "present" : "missing");
-          icon.textContent = info.present ? "\u2713" : "\u2717";
-          li.appendChild(icon);
-          var field = document.createElement("span");
-          field.className = "req-field";
-          field.textContent = key;
-          li.appendChild(field);
-          var val = document.createElement("span");
-          val.className = "req-value" + (info.present ? "" : " missing");
-          val.textContent = info.present ? (info.value || "\u2713") : "Missing";
-          li.appendChild(val);
-          ul.appendChild(li);
+          var tr = document.createElement("tr");
+          var tdIcon = document.createElement("td");
+          tdIcon.className = "req-icon " + (info.present ? "present" : "missing");
+          tdIcon.textContent = info.present ? "\u2713" : "\u2717";
+          tr.appendChild(tdIcon);
+          var tdField = document.createElement("td");
+          tdField.className = "req-field";
+          tdField.textContent = key;
+          tr.appendChild(tdField);
+          var tdVal = document.createElement("td");
+          tdVal.className = "req-value" + (info.present ? "" : " missing");
+          tdVal.textContent = info.present ? (info.value || "\u2713") : "Missing";
+          tr.appendChild(tdVal);
+          tbody.appendChild(tr);
         });
-        riSec.appendChild(ul);
+        table.appendChild(tbody);
+        riSec.appendChild(table);
         root.appendChild(riSec);
       }
 

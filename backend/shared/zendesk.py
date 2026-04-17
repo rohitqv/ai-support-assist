@@ -8,9 +8,16 @@ logger = logging.getLogger(__name__)
 # Limits for image extraction
 _MAX_IMAGES_PER_TICKET = 5
 _MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB
+_MIN_IMAGE_SIZE_BYTES = 2_000  # Skip only truly tiny images (tracking pixels, spacers)
 
 # Regex to extract image URLs from HTML comment bodies
 _IMG_SRC_RE = re.compile(r'<img[^>]+src=["\']([^"\']+)["\']', re.IGNORECASE)
+
+# Skip images whose filename or URL matches these patterns (logos, branding, signatures)
+_SKIP_IMAGE_PATTERNS = re.compile(
+    r'(logo|brand|signature|avatar|icon|banner|header|footer|spacer|pixel|tracking|badge)',
+    re.IGNORECASE,
+)
 
 
 class ZendeskClient:
@@ -54,6 +61,9 @@ class ZendeskClient:
             if resp.status_code in (401, 403):
                 resp = requests.get(content_url, auth=self.auth, timeout=15)
             resp.raise_for_status()
+            if len(resp.content) < _MIN_IMAGE_SIZE_BYTES:
+                logger.info("Skipping image (too small, likely logo/icon: %d bytes): %s", len(resp.content), content_url)
+                return None
             if len(resp.content) > _MAX_IMAGE_SIZE_BYTES:
                 logger.warning("Skipping image (too large: %d bytes): %s", len(resp.content), content_url)
                 return None
@@ -81,7 +91,15 @@ class ZendeskClient:
                     media_url = content.get("media_url")
                     if not media_url:
                         continue
-                    logger.info("Found messaging image: %s (size=%s)", content.get("alt_text"), content.get("media_size"))
+                    alt_text = content.get("alt_text") or ""
+                    if _SKIP_IMAGE_PATTERNS.search(alt_text) or _SKIP_IMAGE_PATTERNS.search(media_url):
+                        logger.info("Skipping non-content image: %s", alt_text)
+                        continue
+                    media_size = content.get("media_size") or 0
+                    if 0 < media_size < _MIN_IMAGE_SIZE_BYTES:
+                        logger.info("Skipping small image (likely logo): %s (%d bytes)", alt_text, media_size)
+                        continue
+                    logger.info("Found messaging image: %s (size=%s)", alt_text, media_size)
                     data_uri = self._download_image_as_base64(media_url)
                     if data_uri:
                         images.append({
@@ -109,7 +127,11 @@ class ZendeskClient:
                 if not ctype.startswith("image/"):
                     continue
                 url = att.get("content_url")
+                fname = att.get("file_name") or ""
                 if not url or url in seen_urls:
+                    continue
+                if _SKIP_IMAGE_PATTERNS.search(fname) or _SKIP_IMAGE_PATTERNS.search(url):
+                    logger.info("Skipping non-content attachment: %s", fname)
                     continue
                 seen_urls.add(url)
                 data_uri = self._download_image_as_base64(url)
@@ -126,6 +148,8 @@ class ZendeskClient:
             html_body = comment.get("html_body") or comment.get("body") or ""
             for img_url in _IMG_SRC_RE.findall(html_body):
                 if img_url in seen_urls:
+                    continue
+                if _SKIP_IMAGE_PATTERNS.search(img_url):
                     continue
                 seen_urls.add(img_url)
                 logger.info("Found inline image: %s", img_url[:120])
