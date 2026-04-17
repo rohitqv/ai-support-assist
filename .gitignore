@@ -1,7 +1,29 @@
+# Environment
 .env
+.env.local
+
+# AI/IDE
 .claude/
 .docs/
+
+# Data
 data/*.db
+# Generated past ticket index (rebuild with scripts/build_past_ticket_index.py)
+data/knowledge/periop/past_tickets/
+
+# Python
 __pycache__/
 *.pyc
+*.pyo
 venv/
+.venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# Zendesk app
+zendesk_app/tmp/
+
+# OS
+.DS_Store

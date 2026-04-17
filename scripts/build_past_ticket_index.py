@@ -14,6 +14,7 @@ Usage:
 import argparse
 import json
 import sys
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -213,6 +214,7 @@ def _summarize_ticket(client, model: str, entry: dict) -> dict | None:
             {"role": "user", "content": user_prompt},
         ],
         response_format={"type": "json_object"},
+        timeout=30,
     )
     raw = response.choices[0].message.content
     return _parse_llm_ticket_result(raw)
@@ -243,27 +245,31 @@ def build_past_ticket_index(
     ok_count = 0
     skip_count = 0
 
-    for entry in entries:
+    def _process_one(entry):
         zid = entry.get("zendesk_id", "unknown")
         try:
             llm_result = _summarize_ticket(client, model, entry)
         except Exception as e:
-            print(f"  SKIPPED #{zid}: {e}", file=sys.stderr)
-            skip_count += 1
-            continue
+            return ("skip", zid, str(e), entry, None)
         if llm_result is None:
-            print(f"  SKIPPED #{zid}: invalid LLM response", file=sys.stderr)
-            skip_count += 1
-            continue
+            return ("skip", zid, "invalid LLM response", entry, None)
+        return ("ok", zid, llm_result["category"], entry, llm_result)
 
-        cat = llm_result["category"]
-        by_category.setdefault(cat, []).append({
-            "zendesk_id": zid,
-            "entry": entry,
-            "llm": llm_result,
-        })
-        ok_count += 1
-        print(f"  Processed #{zid} -> {cat}", file=sys.stderr)
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        futures = {pool.submit(_process_one, e): e for e in entries}
+        for future in as_completed(futures):
+            status, zid, info, entry, llm_result = future.result()
+            if status == "skip":
+                print(f"  SKIPPED #{zid}: {info}", file=sys.stderr)
+                skip_count += 1
+            else:
+                by_category.setdefault(info, []).append({
+                    "zendesk_id": zid,
+                    "entry": entry,
+                    "llm": llm_result,
+                })
+                ok_count += 1
+                print(f"  Processed #{zid} -> {info}", file=sys.stderr)
 
     # Write category subfolders, ticket .md files, and per-category indexes
     for cat_id, tickets in by_category.items():
