@@ -1,4 +1,16 @@
+import base64
+import logging
+import re
 import requests
+
+logger = logging.getLogger(__name__)
+
+# Limits for image extraction
+_MAX_IMAGES_PER_TICKET = 5
+_MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB
+
+# Regex to extract image URLs from HTML comment bodies
+_IMG_SRC_RE = re.compile(r'<img[^>]+src=["\']([^"\']+)["\']', re.IGNORECASE)
 
 
 class ZendeskClient:
@@ -33,6 +45,112 @@ class ZendeskClient:
                 out[str(org["id"])] = (org.get("name") or "").strip()
         return out
 
+    def _download_image_as_base64(self, content_url):
+        """Download an image from Zendesk and return a base64-encoded data URI, or None on failure."""
+        try:
+            # Zendesk content_urls are typically pre-authenticated; try without auth first,
+            # fall back to authenticated request.
+            resp = requests.get(content_url, timeout=15)
+            if resp.status_code in (401, 403):
+                resp = requests.get(content_url, auth=self.auth, timeout=15)
+            resp.raise_for_status()
+            if len(resp.content) > _MAX_IMAGE_SIZE_BYTES:
+                logger.warning("Skipping image (too large: %d bytes): %s", len(resp.content), content_url)
+                return None
+            content_type = resp.headers.get("Content-Type", "image/png")
+            b64 = base64.b64encode(resp.content).decode("utf-8")
+            return f"data:{content_type};base64,{b64}"
+        except Exception:
+            logger.warning("Failed to download image: %s", content_url, exc_info=True)
+            return None
+
+    def _extract_images_from_conversation_log(self, ticket_id):
+        """Fetch images from Zendesk Messaging conversation log (for messaging tickets)."""
+        images = []
+        url = f"{self.base_url}/tickets/{ticket_id}/conversation_log"
+        params = {"page[size]": 100}
+        try:
+            while url and len(images) < _MAX_IMAGES_PER_TICKET:
+                resp = requests.get(url, auth=self.auth, params=params)
+                resp.raise_for_status()
+                data = resp.json()
+                for event in data.get("events", []):
+                    content = event.get("content") or {}
+                    if content.get("type") != "image":
+                        continue
+                    media_url = content.get("media_url")
+                    if not media_url:
+                        continue
+                    logger.info("Found messaging image: %s (size=%s)", content.get("alt_text"), content.get("media_size"))
+                    data_uri = self._download_image_as_base64(media_url)
+                    if data_uri:
+                        images.append({
+                            "data_uri": data_uri,
+                            "file_name": content.get("alt_text") or "messaging_image",
+                            "content_type": content.get("media_type") or "image/png",
+                        })
+                    if len(images) >= _MAX_IMAGES_PER_TICKET:
+                        break
+                url = data.get("links", {}).get("next")
+                params = None
+        except Exception:
+            logger.warning("Conversation log fetch failed for ticket %s", ticket_id, exc_info=True)
+        return images
+
+    def _extract_images_from_comments(self, comments):
+        """Extract and download images from comments (both attachments and inline HTML images)."""
+        images = []
+        seen_urls = set()
+
+        for comment in comments:
+            # 1) File attachments
+            for att in comment.get("attachments") or []:
+                ctype = (att.get("content_type") or "").lower()
+                if not ctype.startswith("image/"):
+                    continue
+                url = att.get("content_url")
+                if not url or url in seen_urls:
+                    continue
+                seen_urls.add(url)
+                data_uri = self._download_image_as_base64(url)
+                if data_uri:
+                    images.append({
+                        "data_uri": data_uri,
+                        "file_name": att.get("file_name", "image"),
+                        "content_type": ctype,
+                    })
+                if len(images) >= _MAX_IMAGES_PER_TICKET:
+                    return images
+
+            # 2) Inline images from HTML body
+            html_body = comment.get("html_body") or comment.get("body") or ""
+            for img_url in _IMG_SRC_RE.findall(html_body):
+                if img_url in seen_urls:
+                    continue
+                seen_urls.add(img_url)
+                logger.info("Found inline image: %s", img_url[:120])
+                data_uri = self._download_image_as_base64(img_url)
+                if data_uri:
+                    images.append({
+                        "data_uri": data_uri,
+                        "file_name": "inline_image",
+                        "content_type": "image/png",
+                    })
+                if len(images) >= _MAX_IMAGES_PER_TICKET:
+                    return images
+
+        logger.info("Total images from comments: %d", len(images))
+        return images
+
+    def _extract_all_images(self, ticket_id, comments):
+        """Extract images from comments first, then fall back to conversation log for messaging tickets."""
+        images = self._extract_images_from_comments(comments)
+        if not images:
+            logger.info("No images in comments, trying conversation log for ticket %s", ticket_id)
+            images = self._extract_images_from_conversation_log(ticket_id)
+        logger.info("Total images extracted: %d", len(images))
+        return images
+
     def get_ticket_with_comments(self, ticket_id):
         """Fetch a single ticket with its comments for full context."""
         resp = requests.get(
@@ -59,6 +177,7 @@ class ZendeskClient:
             {"body": c.get("plain_body", c.get("body", "")), "author_id": c.get("author_id")}
             for c in comments
         ]
+        normalized["images"] = self._extract_all_images(ticket_id, comments)
         return normalized
 
     @staticmethod

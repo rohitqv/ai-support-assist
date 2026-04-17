@@ -22,6 +22,7 @@ class ResponseDrafter:
 
         Args:
             ticket: Dict with zendesk_id, subject, description, organization, status, comments.
+                    May include 'images' list of dicts with data_uri, file_name, content_type.
             system_prompt: Fully constructed system prompt (including playbook if any).
             context_block: Additional context (e.g., relevant KB entries) appended to user message.
 
@@ -34,7 +35,7 @@ class ResponseDrafter:
                 c["body"] for c in ticket["comments"] if c.get("body")
             )
 
-        user_message = (
+        user_text = (
             f"Ticket #{ticket.get('zendesk_id')}\n"
             f"Subject: {ticket.get('subject', '')}\n"
             f"Organization: {ticket.get('organization', '')}\n"
@@ -44,7 +45,20 @@ class ResponseDrafter:
         )
 
         if context_block:
-            user_message += "\n\n" + context_block
+            user_text += "\n\n" + context_block
+
+        images = ticket.get("images") or []
+        if images:
+            # Multimodal content: text + image blocks
+            content_blocks = [{"type": "text", "text": user_text}]
+            for img in images:
+                content_blocks.append({
+                    "type": "image_url",
+                    "image_url": {"url": img["data_uri"], "detail": "auto"},
+                })
+            user_message = content_blocks
+        else:
+            user_message = user_text
 
         response = self.client.chat.completions.create(
             model=self.model,
@@ -68,4 +82,5 @@ class ResponseDrafter:
             "required_info": parsed.get("required_info", {}),
             "drafted_response": parsed.get("drafted_response", ""),
             "suggested_steps": parsed.get("suggested_steps", []),
+            "image_summaries": parsed.get("image_summaries", []),
         }

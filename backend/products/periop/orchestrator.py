@@ -118,6 +118,7 @@ def handle_ticket(ticket: dict, client_info: dict[str, Any] | None, conn) -> dic
     responder = _get_responder()
     result = responder.draft_response(ticket, system_prompt, context_block=context_block)
 
+    images = ticket.get("images") or []
     return {
         "status": "ok",
         "product": "periop",
@@ -131,4 +132,6 @@ def handle_ticket(ticket: dict, client_info: dict[str, Any] | None, conn) -> dic
         "drafted_response": result.get("drafted_response", ""),
         "suggested_steps": result.get("suggested_steps", []),
         "reference_tickets": context.get("kb_references", []),
+        "images_detected": len(images),
+        "image_summaries": result.get("image_summaries", []),
     }

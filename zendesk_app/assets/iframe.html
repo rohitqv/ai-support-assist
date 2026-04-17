@@ -195,6 +195,34 @@
     }
     .error-box button:hover { background: #fff0f1; }
 
+    /* Image attachments */
+    .img-count {
+      font-size: 12px;
+      color: #49545c;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .img-summary-list {
+      list-style: none;
+      padding: 0;
+      margin: 4px 0 0 0;
+      font-size: 12px;
+    }
+    .img-summary-list li {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      padding: 3px 0;
+      border-bottom: 1px solid #f0f1f2;
+      line-height: 1.4;
+    }
+    .img-summary-list li:last-child { border-bottom: none; }
+    .img-icon {
+      flex-shrink: 0;
+      color: #1f73b7;
+      font-size: 11px;
+    }
+
     /* Reference tickets */
     .ref-tickets-list {
       list-style: none;
@@ -329,6 +357,39 @@
         }
         sec.appendChild(row);
         root.appendChild(sec);
+      }
+
+      // Image Attachments
+      var imagesDetected = ai.images_detected || 0;
+      var imageSummaries = ai.image_summaries || [];
+      if (imagesDetected > 0) {
+        var imgSec = document.createElement("div");
+        imgSec.className = "section";
+        var imgLabel = document.createElement("div");
+        imgLabel.className = "section-label";
+        imgLabel.textContent = "Image Attachments";
+        imgSec.appendChild(imgLabel);
+        var imgCount = document.createElement("div");
+        imgCount.className = "img-count";
+        imgCount.textContent = imagesDetected + " image" + (imagesDetected !== 1 ? "s" : "") + " detected";
+        imgSec.appendChild(imgCount);
+        if (imageSummaries.length > 0) {
+          var imgUl = document.createElement("ul");
+          imgUl.className = "img-summary-list";
+          imageSummaries.forEach(function (summary, idx) {
+            var li = document.createElement("li");
+            var icon = document.createElement("span");
+            icon.className = "img-icon";
+            icon.textContent = "\ud83d\uddbc";
+            li.appendChild(icon);
+            var text = document.createElement("span");
+            text.textContent = summary;
+            li.appendChild(text);
+            imgUl.appendChild(li);
+          });
+          imgSec.appendChild(imgUl);
+        }
+        root.appendChild(imgSec);
       }
 
       // Required Info checklist

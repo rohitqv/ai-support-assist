@@ -69,6 +69,8 @@ When an "Investigation Documentation" section is included below, use it to guide
 
 Some investigation docs are only included when ticket tags or text suggest a matching issue. When a document is prefixed with a "Target classification" line, follow it in suggested_steps (and the customer reply when appropriate) only if your returned category, tier, and issue_type match that line.
 
+If images are attached to the ticket, examine them carefully. Screenshots of error messages, UI states, or configuration screens often contain critical diagnostic information. Incorporate what you see in the images into your classification, summary, drafted response, and suggested steps.
+
 Return JSON with:
 - "category": "user_access" or "timefinder"
 - "tier": integer 1 or 2
@@ -77,5 +79,6 @@ Return JSON with:
 - "required_info": object where each key is a required field name and value is {{"present": true/false, "value": "extracted value or null"}}. Only include fields relevant to the detected issue type. If the issue type has no required fields, return an empty object {{}}.
 - "drafted_response": concise customer email/message per section 3 (missing-info ask if applicable; no long internal runbooks)
 - "suggested_steps": an array of strings, each a concrete next step for the support agent
+- "image_summaries": an array of strings, one per attached image, each a brief description of what the image shows (e.g., "Screenshot of login page with 'Access Denied' error"). Return an empty array if no images are attached.
 
 Return ONLY valid JSON, no markdown fences or extra text.

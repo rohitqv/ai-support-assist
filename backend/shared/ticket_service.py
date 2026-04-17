@@ -83,6 +83,7 @@ def ticket_with_ai_response(conn, ticket: dict) -> dict:
     if ai_resp:
         req_info_raw = ai_resp.get("required_info")
         ref_tickets_raw = ai_resp.get("reference_tickets")
+        img_summaries_raw = ai_resp.get("image_summaries")
         ticket["ai_response"] = {
             "status": "ok",
             "product": product_key,
@@ -90,6 +91,8 @@ def ticket_with_ai_response(conn, ticket: dict) -> dict:
             "suggested_steps": json.loads(ai_resp["suggested_steps"]) if ai_resp["suggested_steps"] else [],
             "required_info": json.loads(req_info_raw) if req_info_raw else {},
             "reference_tickets": json.loads(ref_tickets_raw) if ref_tickets_raw else [],
+            "images_detected": ai_resp.get("images_detected") or 0,
+            "image_summaries": json.loads(img_summaries_raw) if img_summaries_raw else [],
             "generated_at": ai_resp["created_at"],
         }
         return ticket
@@ -163,6 +166,7 @@ def ticket_with_ai_response(conn, ticket: dict) -> dict:
 
     required_info = result.get("required_info", {})
     reference_tickets = result.get("reference_tickets", [])
+    image_summaries = result.get("image_summaries", [])
     save_ai_response(
         conn,
         ticket_id,
@@ -171,6 +175,8 @@ def ticket_with_ai_response(conn, ticket: dict) -> dict:
         product=product_key,
         required_info=json.dumps(required_info) if required_info else None,
         reference_tickets=json.dumps(reference_tickets) if reference_tickets else None,
+        images_detected=result.get("images_detected", 0),
+        image_summaries=json.dumps(image_summaries) if image_summaries else None,
     )
     ticket["ai_response"] = {
         "status": "ok",
@@ -179,6 +185,8 @@ def ticket_with_ai_response(conn, ticket: dict) -> dict:
         "suggested_steps": result.get("suggested_steps", []),
         "required_info": required_info,
         "reference_tickets": reference_tickets,
+        "images_detected": result.get("images_detected", 0),
+        "image_summaries": result.get("image_summaries", []),
         "generated_at": None,
     }
     return ticket

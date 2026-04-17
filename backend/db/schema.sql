@@ -24,5 +24,7 @@ CREATE TABLE IF NOT EXISTS ai_responses (
     suggested_steps TEXT,
     required_info TEXT,
     reference_tickets TEXT,  -- JSON array of {zendesk_id, zendesk_url, subject, organization}
+    images_detected INTEGER DEFAULT 0,
+    image_summaries TEXT,   -- JSON array of strings
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );

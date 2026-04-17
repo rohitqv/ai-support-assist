@@ -89,11 +89,13 @@ def save_ai_response(
     product=None,
     required_info=None,
     reference_tickets=None,
+    images_detected=0,
+    image_summaries=None,
 ):
     conn.execute(
-        """INSERT INTO ai_responses (ticket_id, product, drafted_response, suggested_steps, required_info, reference_tickets)
-           VALUES (?, ?, ?, ?, ?, ?)""",
-        (ticket_id, product, drafted_response, suggested_steps, required_info, reference_tickets),
+        """INSERT INTO ai_responses (ticket_id, product, drafted_response, suggested_steps, required_info, reference_tickets, images_detected, image_summaries)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+        (ticket_id, product, drafted_response, suggested_steps, required_info, reference_tickets, images_detected, image_summaries),
     )
     conn.commit()
 
@@ -134,5 +136,9 @@ def migrate_db(conn):
         conn.execute("ALTER TABLE ai_responses ADD COLUMN required_info TEXT")
     if "reference_tickets" not in ai_cols:
         conn.execute("ALTER TABLE ai_responses ADD COLUMN reference_tickets TEXT")
+    if "images_detected" not in ai_cols:
+        conn.execute("ALTER TABLE ai_responses ADD COLUMN images_detected INTEGER DEFAULT 0")
+    if "image_summaries" not in ai_cols:
+        conn.execute("ALTER TABLE ai_responses ADD COLUMN image_summaries TEXT")
 
     conn.commit()

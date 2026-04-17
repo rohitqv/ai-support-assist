@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import logging
+
 from flask import Flask, Response, request
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 from backend.db.database import get_connection, init_db, migrate_db
 from backend.routes.tickets import tickets_bp
