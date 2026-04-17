@@ -1,6 +1,7 @@
 # Environment
 .env
 .env.local
+.envrc
 
 # AI/IDE
 .claude/
@@ -15,15 +16,31 @@ data/knowledge/periop/past_tickets/
 __pycache__/
 *.pyc
 *.pyo
+*.py[codz]
 venv/
 .venv/
 *.egg-info/
 dist/
 build/
 .pytest_cache/
+*.egg
 
 # Zendesk app
 zendesk_app/tmp/
 
 # OS
 .DS_Store
+
+# Coverage
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+
+# mypy / type checkers
+.mypy_cache/
+.pytype/
+.pyre/
+
+# Ruff
+.ruff_cache/
