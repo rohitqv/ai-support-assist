@@ -82,12 +82,14 @@ def ticket_with_ai_response(conn, ticket: dict) -> dict:
     ai_resp = get_ai_response(conn, ticket_id, product=product_key)
     if ai_resp:
         req_info_raw = ai_resp.get("required_info")
+        ref_tickets_raw = ai_resp.get("reference_tickets")
         ticket["ai_response"] = {
             "status": "ok",
             "product": product_key,
             "drafted_response": ai_resp["drafted_response"],
             "suggested_steps": json.loads(ai_resp["suggested_steps"]) if ai_resp["suggested_steps"] else [],
             "required_info": json.loads(req_info_raw) if req_info_raw else {},
+            "reference_tickets": json.loads(ref_tickets_raw) if ref_tickets_raw else [],
             "generated_at": ai_resp["created_at"],
         }
         return ticket
@@ -160,6 +162,7 @@ def ticket_with_ai_response(conn, ticket: dict) -> dict:
         ticket["category"] = classification.get("category")
 
     required_info = result.get("required_info", {})
+    reference_tickets = result.get("reference_tickets", [])
     save_ai_response(
         conn,
         ticket_id,
@@ -167,6 +170,7 @@ def ticket_with_ai_response(conn, ticket: dict) -> dict:
         json.dumps(result.get("suggested_steps", [])),
         product=product_key,
         required_info=json.dumps(required_info) if required_info else None,
+        reference_tickets=json.dumps(reference_tickets) if reference_tickets else None,
     )
     ticket["ai_response"] = {
         "status": "ok",
@@ -174,6 +178,7 @@ def ticket_with_ai_response(conn, ticket: dict) -> dict:
         "drafted_response": result.get("drafted_response", ""),
         "suggested_steps": result.get("suggested_steps", []),
         "required_info": required_info,
+        "reference_tickets": reference_tickets,
         "generated_at": None,
     }
     return ticket

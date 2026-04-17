@@ -70,6 +70,10 @@
       white-space: pre-wrap;
       word-break: break-word;
     }
+    .section-body--reply {
+      max-height: 14em;
+      overflow-y: auto;
+    }
 
     /* Classification badge */
     .badge-row { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -190,6 +194,30 @@
       cursor: pointer;
     }
     .error-box button:hover { background: #fff0f1; }
+
+    /* Reference tickets */
+    .ref-tickets-list {
+      list-style: none;
+      padding: 0;
+      margin: 4px 0 0 0;
+      font-size: 12px;
+    }
+    .ref-tickets-list li {
+      padding: 3px 0;
+      border-bottom: 1px solid #f0f1f2;
+    }
+    .ref-tickets-list li:last-child { border-bottom: none; }
+    .ref-tickets-list a {
+      color: #1f73b7;
+      text-decoration: none;
+      font-weight: 500;
+    }
+    .ref-tickets-list a:hover { text-decoration: underline; }
+    .ref-ticket-org {
+      color: #87929d;
+      font-size: 11px;
+      margin-left: 4px;
+    }
 
     /* Warning (non-fatal AI errors) */
     .warning-box {
@@ -380,7 +408,7 @@
       }
       replySec.appendChild(replyHeader);
       var replyBody = document.createElement("div");
-      replyBody.className = "section-body";
+      replyBody.className = "section-body section-body--reply";
       replyBody.textContent = ai.drafted_response || "(No response generated)";
       replySec.appendChild(replyBody);
       root.appendChild(replySec);
@@ -410,6 +438,37 @@
         stepsSec.appendChild(noSteps);
       }
       root.appendChild(stepsSec);
+
+      // Reference Tickets
+      var refTickets = ai.reference_tickets || [];
+      if (refTickets.length > 0) {
+        var refSec = document.createElement("div");
+        refSec.className = "section";
+        var refLabel = document.createElement("div");
+        refLabel.className = "section-label";
+        refLabel.textContent = "Reference Tickets";
+        refSec.appendChild(refLabel);
+        var refUl = document.createElement("ul");
+        refUl.className = "ref-tickets-list";
+        refTickets.forEach(function (ref) {
+          var li = document.createElement("li");
+          var a = document.createElement("a");
+          a.href = ref.zendesk_url || "#";
+          a.target = "_blank";
+          a.rel = "noopener";
+          a.textContent = "#" + ref.zendesk_id + " — " + (ref.subject || "");
+          li.appendChild(a);
+          if (ref.organization) {
+            var orgSpan = document.createElement("span");
+            orgSpan.className = "ref-ticket-org";
+            orgSpan.textContent = "(" + ref.organization + ")";
+            li.appendChild(orgSpan);
+          }
+          refUl.appendChild(li);
+        });
+        refSec.appendChild(refUl);
+        root.appendChild(refSec);
+      }
 
       // Enable refresh button
       document.getElementById("refreshBtn").disabled = false;

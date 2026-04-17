@@ -87,3 +87,37 @@ def test_ai_response_scoped_by_product(db_path):
     assert any_resp["drafted_response"] in ("Periop draft response", "Inpatient draft response")
 
     close_db(conn)
+
+
+def test_save_ai_response_reference_tickets_json(db_path):
+    import json
+
+    init_db(db_path)
+    conn = get_connection(db_path)
+    from backend.db.database import upsert_ticket, save_ai_response, get_ai_response
+
+    upsert_ticket(conn, {
+        "zendesk_id": "77777",
+        "product": "periop",
+        "subject": "Ref tickets test",
+        "description": "x",
+        "organization": "Org",
+        "status": "open",
+        "zendesk_url": "https://example.com/77777",
+        "created_at": "2026-04-16T10:00:00Z",
+        "updated_at": "2026-04-16T10:00:00Z",
+    })
+    ticket_id = conn.execute("SELECT id FROM tickets WHERE zendesk_id = '77777'").fetchone()["id"]
+    refs = [{"zendesk_id": "111", "zendesk_url": "https://z/t/111", "subject": "S", "organization": "O"}]
+    save_ai_response(
+        conn,
+        ticket_id,
+        "draft",
+        '["a"]',
+        product="periop",
+        reference_tickets=json.dumps(refs),
+    )
+    row = get_ai_response(conn, ticket_id, product="periop")
+    assert row is not None
+    assert json.loads(row["reference_tickets"]) == refs
+    close_db(conn)

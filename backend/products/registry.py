@@ -37,7 +37,8 @@ _TAG_TO_PRODUCT = {
 def resolve_product(ticket: dict) -> tuple[str, Any] | None:
     """Determine which product module handles this ticket.
 
-    Checks ticket tags for known product keywords.
+    Checks ticket tags for known product keywords, then falls back to the
+    stored ``product`` field (DB rows don't carry tags).
     Returns (product_key, module) or None if no match.
     """
     tags = [t.lower().strip() for t in (ticket.get("tags") or [])]
@@ -49,6 +50,13 @@ def resolve_product(ticket: dict) -> tuple[str, Any] | None:
             module = product_map.get(product_key)
             if module:
                 return (product_key, module)
+
+    # Fallback: use the stored product field (set during Zendesk fetch)
+    stored = ticket.get("product")
+    if stored:
+        module = product_map.get(stored)
+        if module:
+            return (stored, module)
 
     return None
 

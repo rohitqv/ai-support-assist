@@ -24,10 +24,10 @@ from dotenv import load_dotenv
 load_dotenv(ROOT / ".env")
 
 from config import Config
-from services.zendesk import ZendeskClient
+from backend.shared.zendesk import ZendeskClient
 
 DEFAULT_XLSX = ROOT / ".docs" / ".ticket-list" / "User Access Tickets.xlsx"
-OUT_PATH = ROOT / "data" / "knowledge" / "user_access_kb.json"
+OUT_PATH = ROOT / "data" / "knowledge" / "periop" / "user_access_kb.json"
 
 
 def read_ticket_ids_from_xlsx(path: Path):

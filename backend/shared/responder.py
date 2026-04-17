@@ -3,6 +3,10 @@
 import json
 from openai import AzureOpenAI
 
+# Character budgets for ticket text in the user message (full strings still capped by model context).
+_MAX_DESCRIPTION_CHARS = 10_000
+_MAX_COMMENTS_CHARS = 10_000
+
 
 class ResponseDrafter:
     def __init__(self, endpoint, api_key, api_version, model):
@@ -35,8 +39,8 @@ class ResponseDrafter:
             f"Subject: {ticket.get('subject', '')}\n"
             f"Organization: {ticket.get('organization', '')}\n"
             f"Status: {ticket.get('status', '')}\n\n"
-            f"Description:\n{description[:2000]}\n"
-            f"{comments_text[:2000]}"
+            f"Description:\n{description[:_MAX_DESCRIPTION_CHARS]}\n"
+            f"{comments_text[:_MAX_COMMENTS_CHARS]}"
         )
 
         if context_block:

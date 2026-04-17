@@ -81,10 +81,19 @@ def get_ai_response(conn, ticket_id, product=None):
     return dict(row) if row else None
 
 
-def save_ai_response(conn, ticket_id, drafted_response, suggested_steps, product=None, required_info=None):
+def save_ai_response(
+    conn,
+    ticket_id,
+    drafted_response,
+    suggested_steps,
+    product=None,
+    required_info=None,
+    reference_tickets=None,
+):
     conn.execute(
-        "INSERT INTO ai_responses (ticket_id, product, drafted_response, suggested_steps, required_info) VALUES (?, ?, ?, ?, ?)",
-        (ticket_id, product, drafted_response, suggested_steps, required_info),
+        """INSERT INTO ai_responses (ticket_id, product, drafted_response, suggested_steps, required_info, reference_tickets)
+           VALUES (?, ?, ?, ?, ?, ?)""",
+        (ticket_id, product, drafted_response, suggested_steps, required_info, reference_tickets),
     )
     conn.commit()
 
@@ -123,5 +132,7 @@ def migrate_db(conn):
     ai_cols = {row[1] for row in cur.fetchall()}
     if "required_info" not in ai_cols:
         conn.execute("ALTER TABLE ai_responses ADD COLUMN required_info TEXT")
+    if "reference_tickets" not in ai_cols:
+        conn.execute("ALTER TABLE ai_responses ADD COLUMN reference_tickets TEXT")
 
     conn.commit()

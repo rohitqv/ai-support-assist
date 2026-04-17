@@ -23,5 +23,6 @@ CREATE TABLE IF NOT EXISTS ai_responses (
     drafted_response TEXT NOT NULL,
     suggested_steps TEXT,
     required_info TEXT,
+    reference_tickets TEXT,  -- JSON array of {zendesk_id, zendesk_url, subject, organization}
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );

@@ -12,12 +12,18 @@ from __future__ import annotations
 class BaseContextProvider:
     """Abstract base for product-specific knowledge retrieval."""
 
-    def get_context(self, ticket_text: str, organization: str | None = None) -> dict:
+    def get_context(
+        self,
+        ticket_text: str,
+        organization: str | None = None,
+        ticket: dict | None = None,
+    ) -> dict:
         """Return context for LLM prompt construction.
 
         Args:
             ticket_text: Combined ticket subject + description + comments.
             organization: Zendesk organization name (for relevance scoring).
+            ticket: Optional full ticket dict (e.g. tags for conditional investigation docs).
 
         Returns:
             dict with keys:

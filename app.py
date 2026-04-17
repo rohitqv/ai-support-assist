@@ -1,35 +1,16 @@
-from flask import Flask, Response, request
-from config import Config
-from db.database import init_db
-from routes.tickets import tickets_bp
+"""
+AI Support Assist — Flask entrypoint for the Zendesk sidebar backend.
 
+Application wiring lives in backend.create_app; this file only runs the server.
+"""
 
-def create_app():
-    app = Flask(__name__)
-
-    @app.after_request
-    def _cors_api(response):
-        # Zendesk sidebar iframe calls the API from *.zendesk.com
-        if request.path.startswith("/api/"):
-            response.headers["Access-Control-Allow-Origin"] = "*"
-            response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
-            response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
-        return response
-
-    @app.before_request
-    def _cors_preflight():
-        if request.method == "OPTIONS" and request.path.startswith("/api/"):
-            return Response(status=204)
-
-    # Initialize database
-    init_db(Config.DB_PATH)
-
-    # Register blueprints
-    app.register_blueprint(tickets_bp)
-
-    return app
-
+from __future__ import annotations
 
 if __name__ == "__main__":
+    import os
+
+    from backend import create_app
+
     app = create_app()
-    app.run(debug=True, port=5001)
+    debug = os.environ.get("FLASK_DEBUG", "0") == "1"
+    app.run(debug=debug, host="0.0.0.0", port=int(os.environ.get("PORT", "5001")))
